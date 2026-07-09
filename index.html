@@ -2,201 +2,409 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Strudel → Score</title>
-<script src="https://www.verovio.org/javascript/latest/verovio-toolkit-wasm.js"></script>
+<!-- Local copy (self-contained, WASM embedded) so the score runs with no
+     internet — the verovio.org CDN stalls intermittently, unacceptable for
+     a live performance. -->
+<script src="verovio-toolkit-wasm.js"></script>
 <style>
   :root {
-    --bg: #ffffff;
-    --surface: #f5f5f5;
-    --border: #d0d0d0;
-    --accent: #1a1a1a;
-    --accent2: #555555;
-    --text: #1a1a1a;
-    --muted: #888;
-    --font-mono: 'Courier New', monospace;
+    color-scheme: light;
+    --bg: #f7f5ef;
+    --panel: #ffffff;
+    --ink: #1e2327;
+    --muted: #66707a;
+    --line: #d9d4c8;
+    --accent: #146c94;
+    --accent-2: #8a3ffc;
+    --warn: #b45f06;
+    --bad: #a32828;
+    --ok: #0f7a55;
+    --shadow: 0 10px 28px rgba(20, 29, 38, 0.08);
+    --pulse-rest: #ece8de;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
 
-  * { box-sizing: border-box; margin: 0; padding: 0; }
+  * { box-sizing: border-box; }
 
   body {
+    margin: 0;
     background: var(--bg);
-    color: var(--text);
-    font-family: var(--font-mono);
+    color: var(--ink);
     min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    padding: 32px;
-    gap: 24px;
+  }
+
+  main {
+    width: min(1280px, calc(100% - 32px));
+    margin: 0 auto;
+    padding: 24px 0 32px;
   }
 
   header {
     display: flex;
-    align-items: baseline;
-    gap: 16px;
-    border-bottom: 1px solid var(--border);
-    padding-bottom: 16px;
+    align-items: end;
+    justify-content: space-between;
+    gap: 24px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--line);
   }
 
   h1 {
-    font-size: 13px;
-    font-weight: normal;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-    color: var(--accent);
+    margin: 0;
+    font-size: clamp(1.55rem, 2.3vw, 2.4rem);
+    line-height: 1.05;
   }
 
   .subtitle {
-    font-size: 11px;
+    margin: 8px 0 0;
+    max-width: 720px;
     color: var(--muted);
-    letter-spacing: 0.1em;
+    font-size: 0.98rem;
+    line-height: 1.45;
   }
 
-  .input-row {
-    display: flex;
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.7);
+    padding: 8px 12px;
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 0.88rem;
+  }
+
+  .status-dot {
+    width: 9px; height: 9px; border-radius: 999px;
+    background: var(--muted);
+  }
+  .status-dot.ok  { background: var(--ok); }
+  .status-dot.err { background: var(--bad); }
+
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(320px, 410px) minmax(0, 1fr);
+    gap: 18px;
+    margin-top: 20px;
+    align-items: start;
+  }
+
+  @media (max-width: 900px) {
+    .workspace { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+  }
+
+  .controls {
+    padding: 16px;
+    display: grid;
+    gap: 14px;
+  }
+
+  label.field {
+    display: grid;
+    gap: 7px;
+    font-weight: 700;
+    font-size: 0.9rem;
+  }
+
+  select,
+  input[type="number"],
+  input[type="text"] {
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.94rem;
+    min-height: 40px;
+    padding: 8px 10px;
+  }
+
+  input.mono { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+
+  .control-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
-    align-items: stretch;
   }
 
-  .pattern-input {
-    flex: 1;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text);
-    font-family: var(--font-mono);
-    font-size: 15px;
-    padding: 12px 16px;
-    outline: none;
-    transition: border-color 0.15s;
-    letter-spacing: 0.04em;
-  }
-
-  .pattern-input:focus {
-    border-color: var(--accent);
-  }
-
-  .convert-btn {
-    background: var(--accent);
-    color: #ffffff;
-    border: none;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: bold;
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
-    padding: 0 24px;
-    cursor: pointer;
-    transition: background 0.15s, transform 0.05s;
-  }
-
-  .convert-btn:hover { background: #333; }
-  .convert-btn:active { transform: scale(0.97); }
-  .convert-btn:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
-
-  .presets {
+  .actions {
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
-    align-items: center;
   }
 
-  .presets-label {
-    font-size: 10px;
-    color: var(--muted);
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
-    margin-right: 4px;
+  .actions button {
+    border: 0;
+    border-radius: 6px;
+    min-height: 40px;
+    padding: 8px 14px;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .actions button.secondary {
+    background: #ece8de;
+    color: var(--ink);
+    border: 1px solid var(--line);
+  }
+
+  .actions button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .cycle-controls {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) 40px;
+    gap: 8px;
+    align-items: end;
+  }
+
+  .cycle-controls button {
+    min-height: 40px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: #ece8de;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  /* Presets as compact chips */
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
   .preset-btn {
-    background: transparent;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #fff;
     color: var(--muted);
-    font-family: var(--font-mono);
-    font-size: 11px;
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
     padding: 4px 10px;
     cursor: pointer;
-    transition: all 0.1s;
+    transition: all 0.12s;
   }
 
-  .preset-btn:hover {
-    border-color: var(--accent2);
-    color: var(--accent2);
+  .preset-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Live lines */
+  .live-lines {
+    display: grid;
+    gap: 6px;
+    max-height: 300px;
+    overflow-y: auto;
+    padding-right: 2px;
   }
 
-  .options-row {
-    display: flex;
-    gap: 24px;
+  .live-line-row {
+    display: grid;
+    grid-template-columns: 18px 30px minmax(0, 1fr);
+    gap: 8px;
     align-items: center;
+  }
+
+  .live-line-checkbox {
+    width: 15px; height: 15px;
+    cursor: pointer;
+    accent-color: var(--accent);
+  }
+
+  .live-line-label {
+    font-size: 0.84rem;
+    font-weight: 800;
+    color: var(--accent);
+    cursor: pointer;
+  }
+
+  .live-line-input {
+    min-height: 34px !important;
+    padding: 5px 9px !important;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace !important;
+    font-size: 0.85rem !important;
+  }
+
+  .live-line-main { display: grid; gap: 3px; min-width: 0; }
+
+  .chain-badge { display: flex; flex-wrap: wrap; gap: 4px; min-height: 0; }
+  .chain-badge:empty { display: none; }
+  .chain-tag {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(15, 122, 85, 0.12);
+    color: var(--ok);
+    border: 1px solid rgba(15, 122, 85, 0.35);
+    white-space: nowrap;
+  }
+  .chain-tag.off {
+    background: transparent;
+    color: var(--muted);
+    border-color: var(--line);
+    text-decoration: line-through;
+  }
+
+  /* Bridge sub-panel */
+  .bridge-panel {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #fbfaf6;
+    padding: 12px;
+    display: grid;
+    gap: 10px;
+  }
+
+  .bridge-status-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.84rem;
+    color: var(--muted);
+  }
+
+  .bridge-status-left { display: inline-flex; align-items: center; gap: 8px; }
+
+  .live-dot {
+    width: 9px; height: 9px; border-radius: 999px;
+    background: var(--line);
+    transition: background 0.3s;
+  }
+  .live-dot.connecting { background: var(--warn); }
+  .live-dot.connected  { background: var(--ok); }
+  .live-dot.error      { background: var(--bad); }
+
+  /* Score column */
+  .score-wrap { display: grid; gap: 14px; }
+
+  .score-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--line);
     flex-wrap: wrap;
   }
 
-  .option {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    font-size: 11px;
+  .score-title { display: grid; gap: 4px; }
+
+  .score-title h2 { margin: 0; font-size: 1rem; }
+
+  .score-title span {
     color: var(--muted);
-    letter-spacing: 0.1em;
+    font-size: 0.86rem;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   }
 
-  .option label { cursor: pointer; text-transform: uppercase; }
-
-  select {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text);
-    font-family: var(--font-mono);
-    font-size: 11px;
-    padding: 4px 8px;
-    outline: none;
-    cursor: pointer;
-  }
-
-  select:focus { border-color: var(--accent); }
-
-  .score-area {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    min-height: 220px;
+  #scoreArea {
+    min-height: 250px;
+    padding: 18px 12px 8px;
+    overflow-x: auto;
+    background: #fffdfa;
+    border-radius: 0 0 8px 8px;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 32px 24px;
-    position: relative;
-    overflow-x: auto;
   }
 
-  .score-area svg {
-    max-width: 100%;
-    height: auto;
-  }
-
-  /* Verovio SVG theming */
-  .score-area svg g[id^="page"] { fill: var(--text); }
-  .score-area .verovio-score { filter: invert(1) hue-rotate(180deg); }
+  #scoreArea svg { max-width: 100%; height: auto; }
 
   .placeholder {
     text-align: center;
     color: var(--muted);
-    font-size: 11px;
-    letter-spacing: 0.15em;
-    line-height: 2;
-    text-transform: uppercase;
+    font-size: 0.9rem;
+    line-height: 1.8;
+  }
+  .placeholder .big { font-size: 30px; display: block; margin-bottom: 8px; opacity: 0.35; }
+
+  .render-status {
+    padding: 8px 16px 12px;
+    font-size: 0.82rem;
+    color: var(--muted);
+    background: #fffdfa;
+    border-radius: 0 0 8px 8px;
+  }
+  .render-status.ok  { color: var(--ok); }
+  .render-status.err { color: var(--bad); }
+
+  /* Timeline panel */
+  .timeline-panel { padding: 16px; display: grid; gap: 10px; }
+
+  .panel-heading { display: grid; gap: 3px; }
+  .panel-heading h2 { margin: 0; font-size: 1rem; }
+  .panel-heading span { color: var(--muted); font-size: 0.84rem; }
+
+  .timeline-area { display: grid; gap: 6px; }
+
+  .timeline-row {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
   }
 
-  .placeholder .big { font-size: 28px; display: block; margin-bottom: 12px; opacity: 0.3; }
-
-  .status {
-    font-size: 10px;
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
-    padding: 8px 0;
-    min-height: 28px;
+  .timeline-label {
+    font-size: 0.8rem;
+    font-weight: 800;
+    color: var(--muted);
+    text-align: right;
   }
 
-  .status.ok { color: #2a7a2a; }
-  .status.err { color: #c00; }
-  .status.info { color: #555; }
+  .timeline-track {
+    position: relative;
+    height: 34px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #fffdfa;
+    overflow: hidden;
+  }
+
+  .timeline-block {
+    position: absolute;
+    top: 4px; bottom: 4px;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #fff;
+    overflow: hidden;
+    white-space: nowrap;
+    padding: 0 3px;
+    min-width: 2px;
+  }
+
+  /* Details */
+  details.panel { overflow: hidden; }
+  details.panel summary {
+    padding: 12px 16px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+    user-select: none;
+    color: var(--muted);
+  }
+  details.panel summary:hover { color: var(--ink); }
+  .details-body { padding: 0 16px 16px; }
 
   .events-grid {
     display: grid;
@@ -207,139 +415,371 @@
   }
 
   .event-chip {
-    background: var(--bg);
-    border: 1px solid var(--border);
-    font-size: 10px;
-    padding: 5px 8px;
-    line-height: 1.6;
-    letter-spacing: 0.05em;
+    background: #fbfaf6;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    font-size: 0.75rem;
+    padding: 6px 8px;
+    line-height: 1.5;
   }
+  .event-chip .pitch { color: var(--accent); font-weight: 700; }
+  .event-chip .dur   { color: var(--muted); font-family: "SFMono-Regular", Consolas, monospace; font-size: 0.7rem; }
 
-  .event-chip .pitch { color: var(--accent); }
-  .event-chip .dur { color: var(--accent2); }
-
-  details {
-    border: 1px solid var(--border);
-  }
-
-  summary {
-    padding: 10px 14px;
-    font-size: 10px;
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
+  #meiPre {
+    font-size: 0.72rem;
     color: var(--muted);
+    white-space: pre-wrap;
+    overflow: auto;
+    max-height: 220px;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    margin: 0;
+  }
+
+  .hint { font-size: 0.8rem; color: var(--muted); font-weight: 400; }
+
+  /* Cycle pulse — fills clockwise once per cycle, flashes at each boundary */
+  .cycle-pulse {
+    position: relative;
+    width: 62px; height: 62px;
+    border-radius: 999px;
+    display: grid; place-items: center;
+    background: conic-gradient(var(--accent) 0%, #ece8de 0%);
+    flex-shrink: 0;
+  }
+  .cycle-pulse::after {
+    content: ""; position: absolute; inset: 6px;
+    background: var(--panel); border-radius: 999px;
+  }
+  .cycle-pulse span {
+    position: relative; z-index: 1;
+    font-weight: 800; font-size: 1rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .cycle-pulse.flash { animation: pulseflash 0.3s ease-out; }
+  @keyframes pulseflash {
+    0%   { box-shadow: 0 0 0 0 rgba(20, 108, 148, 0.55); }
+    100% { box-shadow: 0 0 0 20px rgba(20, 108, 148, 0); }
+  }
+
+  /* Graphic score */
+  #graphicArea { padding: 14px 16px 16px; display: grid; gap: 8px; }
+  .graphic-row {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 8px; align-items: center;
+  }
+  .graphic-label { font-size: 0.8rem; font-weight: 800; color: var(--muted); text-align: right; }
+  .graphic-track {
+    position: relative; height: 46px;
+    border: 1px solid var(--line); border-radius: 6px;
+    background-color: #fffdfa;
+    background-image: linear-gradient(to right, rgba(20, 108, 148, 0.10) 1px, transparent 1px);
+    overflow: hidden;
+  }
+  .graphic-block {
+    position: absolute; top: 6px; bottom: 6px;
+    border-radius: 5px;
+    color: #fff; font-size: 0.72rem; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; white-space: nowrap; padding: 0 4px;
+    min-width: 2px;
+    border: 1px solid rgba(0, 0, 0, 0.15);
+  }
+  .graphic-playhead {
+    position: absolute; top: 0; bottom: 0; width: 2px;
+    background: var(--bad); opacity: 0.7;
+    left: 0; pointer-events: none;
+  }
+
+  /* ── Dark theme ─────────────────────────────────────────────────────────── */
+  body.dark {
+    --bg: #14171b;
+    --panel: #1d2126;
+    --ink: #ecebe7;
+    --muted: #8b949e;
+    --line: #33383f;
+    --accent: #4ba3c7;
+    --accent-2: #a97ffc;
+    --warn: #d98e2b;
+    --bad: #e05c5c;
+    --ok: #3fae82;
+    --shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    --pulse-rest: #33383f;
+    color-scheme: dark;
+  }
+  body.dark #scoreArea,
+  body.dark .render-status,
+  body.dark .graphic-track,
+  body.dark .mini-track { background: #23272d; }
+  /* direct child only — Verovio nests <svg> inside <svg>, and the filter on
+     both would invert twice and cancel out */
+  body.dark #scoreArea > svg { filter: invert(1) hue-rotate(180deg); }
+  body.dark select, body.dark input[type="number"], body.dark input[type="text"] {
+    background: #23272d; color: var(--ink);
+  }
+  body.dark .preset-btn { background: #23272d; }
+  body.dark .actions button.secondary,
+  body.dark .cycle-controls button { background: #2b3138; color: var(--ink); }
+  body.dark .segmented { background: #23272d; }
+  body.dark .bridge-panel { background: #1a1e23; }
+  body.dark .event-chip { background: #23272d; }
+  body.dark .status-pill { background: rgba(29, 33, 38, 0.7); }
+
+  /* ── Performer mode: only the score column, big ────────────────────────── */
+  body.performer .controls,
+  body.performer header,
+  body.performer #eventDetails,
+  body.performer #meiDetails { display: none !important; }
+  body.performer .workspace { grid-template-columns: 1fr; margin-top: 8px; }
+  body.performer main { width: min(1600px, calc(100% - 24px)); padding: 8px 0 16px; }
+  body.performer #scoreArea { min-height: 46vh; }
+  body.performer #scoreArea > svg { width: 96%; height: auto; max-height: 62vh; }
+  body.performer .cycle-pulse { width: 92px; height: 92px; }
+  body.performer .cycle-pulse span { font-size: 1.6rem; }
+  body.performer .score-header { padding: 18px 22px; }
+  body.performer .score-title h2 { font-size: 1.35rem; }
+  body.performer .score-title span { font-size: 1.05rem; }
+
+  /* Floating buttons (always visible, discreet) */
+  .float-controls {
+    position: fixed;
+    right: 14px; bottom: 14px;
+    display: flex; gap: 8px;
+    z-index: 50;
+  }
+  .float-controls button {
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel);
+    color: var(--muted);
+    font: inherit; font-size: 0.85rem; font-weight: 700;
+    padding: 9px 15px;
     cursor: pointer;
-    user-select: none;
+    box-shadow: var(--shadow);
   }
-
-  summary:hover { color: var(--text); }
-
-  .details-body {
-    padding: 14px;
-    border-top: 1px solid var(--border);
-  }
-
-  .spinner {
-    width: 20px; height: 20px;
-    border: 2px solid var(--border);
-    border-top-color: var(--accent);
-    border-radius: 50%;
-    animation: spin 0.6s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-
-  footer {
-    margin-top: auto;
-    font-size: 10px;
-    color: var(--muted);
-    letter-spacing: 0.1em;
-    border-top: 1px solid var(--border);
-    padding-top: 14px;
-  }
+  .float-controls button:hover { color: var(--ink); border-color: var(--accent); }
 </style>
 </head>
 <body>
+<main>
+  <header>
+    <div>
+      <h1>Strudel → Score</h1>
+      <p class="subtitle">TidalCycles mini-notation to live notation: exact fractions, structural tuplets, ties, Euclidean rhythms — rendered as MEI by Verovio.</p>
+    </div>
+    <div class="status-pill" aria-live="polite"><span class="status-dot" id="verovioDot"></span><span id="verovioStatus">Initialising Verovio…</span></div>
+  </header>
 
-<header>
-  <h1>Strudel → Score</h1>
-  <span class="subtitle">mini-notation · verovio · MEI</span>
-</header>
+  <section class="workspace">
 
-<div class="input-row">
-  <input class="pattern-input" id="patInput" type="text"
-    value="[c4*5 c3!4]" placeholder="Enter Strudel mini-notation…" />
-  <button class="convert-btn" id="convertBtn">Convert</button>
+    <!-- ── Left: controls sidebar ─────────────────────────────────────── -->
+    <aside class="panel controls">
+
+      <label class="field">
+        Live lines <span class="hint">flag a line to send it to the score — updates as you type</span>
+        <div class="live-lines" id="liveLines"></div>
+      </label>
+
+      <label class="field" for="patInput">
+        Scratch pattern
+        <input type="text" id="patInput" class="mono" value="[c5*5 c4!4]" placeholder="Enter mini-notation…">
+      </label>
+
+      <div class="actions">
+        <button id="convertBtn" type="button">Render</button>
+        <button id="playBtn" class="secondary" type="button">▶ Play</button>
+        <button id="stopBtn" class="secondary" type="button" disabled>■ Stop</button>
+        <button id="syncBtn" class="secondary" type="button">↺ Sync</button>
+      </div>
+
+      <div class="cycle-controls">
+        <button id="prevCycle" type="button" aria-label="Previous cycle">&lt;</button>
+        <label class="field">
+          Cycle
+          <input id="cycleIndex" type="number" min="0" step="1" value="0">
+        </label>
+        <button id="nextCycle" type="button" aria-label="Next cycle">&gt;</button>
+      </div>
+
+      <div class="control-grid">
+        <label class="field">
+          CPS
+          <input id="cpsInput" type="number" min="0.001" step="0.0001" value="0.5625">
+        </label>
+        <label class="field">
+          BPM
+          <input id="bpmInput" type="number" min="1" step="0.1" value="135">
+        </label>
+        <label class="field">
+          Cycle length
+          <input id="cycleLength" type="text" value="1.778 s" readonly>
+        </label>
+      </div>
+
+      <div class="control-grid">
+        <label class="field">
+          Cycle view
+          <select id="cyclesOpt">
+            <option value="1" selected>Current cycle</option>
+            <option value="4">Next 4 cycles</option>
+            <option value="8">Next 8 cycles</option>
+          </select>
+        </label>
+        <label class="field">
+          Mode
+          <select id="modeOpt">
+            <option value="pitch" selected>Pitch</option>
+            <option value="rhythm">Rhythm</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="control-grid">
+        <label class="field">
+          Pitch input
+          <select id="pitchInputOpt">
+            <option value="name" selected>Names + numbers (Tidal, 0 = c5)</option>
+            <option value="midi">Raw MIDI (60 = c5)</option>
+          </select>
+        </label>
+        <label class="field">
+          Clef
+          <select id="clefOpt">
+            <option value="treble" selected>Treble</option>
+            <option value="bass">Bass</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="control-grid">
+        <label class="field">
+          Score view
+          <select id="viewOpt">
+            <option value="staff" selected>Staff notation</option>
+            <option value="graphic">Graphic score</option>
+            <option value="both">Both</option>
+          </select>
+        </label>
+        <label class="field">
+          Staff source
+          <select id="staffSourceOpt">
+            <option value="typed" selected>Typed pattern</option>
+            <option value="played">Played (live)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="control-grid">
+        <label class="field">
+          Clock
+          <input id="clockSource" type="text" value="internal" readonly>
+        </label>
+        <label class="field">&nbsp;<span class="hint">played = notates real events, grid-quantized</span></label>
+      </div>
+
+      <label class="field">
+        Presets
+        <div class="presets">
+          <button class="preset-btn" data-p="[c5*5 c4!4]" data-mode="pitch">mini notation!</button>
+          <button class="preset-btn" data-p="c5 [e5 g5] a5 b5" data-mode="pitch">chord tones</button>
+          <button class="preset-btn" data-p="c5 d5 e5 f5 g5 a5 b5 c6" data-mode="pitch">scale</button>
+          <button class="preset-btn" data-p="[c5 e5 g5] [f5 a5 c6] [g5 b5 d6] c6" data-mode="pitch">I–IV–V–I</button>
+          <button class="preset-btn" data-p="c5@3 r e5 [g5 f5] e5@2" data-mode="pitch">elongation @</button>
+          <button class="preset-btn" data-p="c5@5 e5@3" data-mode="pitch">ties</button>
+          <button class="preset-btn" data-p="c5*3 e5 g5" data-mode="pitch">tuplet *</button>
+          <button class="preset-btn" data-p="c5!3 e5" data-mode="pitch">replicate !</button>
+          <button class="preset-btn" data-p="[c5 d5 e5 f5] [g5 a5 b5 c6]" data-mode="pitch">subdivisions</button>
+          <button class="preset-btn" data-p="bd sn hh hh" data-mode="rhythm">basic beat</button>
+          <button class="preset-btn" data-p="bd sn [hh hh hh] sn" data-mode="rhythm">triplet hat</button>
+          <button class="preset-btn" data-p="bd ! sn ~" data-mode="rhythm">bare !</button>
+          <button class="preset-btn" data-p="<bd sn hh>" data-mode="rhythm" data-cycles="4">&lt;&gt; alternation</button>
+          <button class="preset-btn" data-p="c5*4, e6*8" data-mode="pitch">, layers</button>
+          <button class="preset-btn" data-p="bd(3,8)" data-mode="rhythm">euclid (3,8)</button>
+          <button class="preset-btn" data-p="bd(5,8) sn(3,8)" data-mode="rhythm">euclid 5+3</button>
+          <button class="preset-btn" data-p="bd?0.1 sn? hh?0.7 hh" data-mode="rhythm">degrade ?</button>
+        </div>
+      </label>
+
+      <div class="bridge-panel">
+        <div class="bridge-status-row">
+          <span class="bridge-status-left"><span id="bridgeDot" class="live-dot"></span><span id="bridgeStatus">Bridge idle</span></span>
+          <span id="bridgeLastUpdate">manual</span>
+        </div>
+        <label class="field">
+          Bridge URL
+          <input id="bridgeUrlInput" type="text" value="ws://127.0.0.1:8766">
+        </label>
+        <div class="actions">
+          <button id="bridgeConnectBtn" class="secondary" type="button">Connect bridge</button>
+        </div>
+      </div>
+
+    </aside>
+
+    <!-- ── Right: score column ────────────────────────────────────────── -->
+    <section class="score-wrap">
+
+      <div class="panel" id="staffPanel">
+        <div class="score-header">
+          <div class="score-title">
+            <h2 id="scoreTitle">no pattern · cycle 0</h2>
+            <span id="patternLabel"></span>
+          </div>
+          <div class="cycle-pulse" id="cyclePulse" title="Cycle progress"><span id="cyclePulseNum">0</span></div>
+        </div>
+        <div id="scoreArea" aria-label="Rendered score">
+          <div class="placeholder">
+            <span class="big">𝄞</span>
+            Flag a live line or enter a scratch pattern and press Render
+          </div>
+        </div>
+        <div class="render-status" id="status">Initialising Verovio…</div>
+      </div>
+
+      <div class="panel" id="graphicPanel" style="display:none">
+        <div class="score-header">
+          <div class="score-title">
+            <h2>Graphic Score</h2>
+            <span id="graphicSourceLabel">from typed patterns</span>
+          </div>
+          <div class="status-pill"><span class="status-dot" id="oscDot"></span><span id="oscStatus">no Tidal events yet</span></div>
+        </div>
+        <div id="graphicArea"><span class="hint">No events — flag a line or play Tidal.</span></div>
+      </div>
+
+      <div class="panel timeline-panel">
+        <div class="panel-heading">
+          <h2>Exact Cycle Timeline</h2>
+          <span>Parser output before notation simplification — proportional to real time.</span>
+        </div>
+        <div id="timelineArea" class="timeline-area"><span class="hint">Nothing rendered yet.</span></div>
+      </div>
+
+      <details class="panel" id="eventDetails" style="display:none">
+        <summary>Parsed events</summary>
+        <div class="details-body">
+          <div class="events-grid" id="eventsGrid"></div>
+        </div>
+      </details>
+
+      <details class="panel" id="meiDetails" style="display:none">
+        <summary>MEI source</summary>
+        <div class="details-body">
+          <pre id="meiPre"></pre>
+        </div>
+      </details>
+
+    </section>
+  </section>
+</main>
+
+<div class="float-controls">
+  <button id="performerBtn" type="button" title="Hide all controls — score only">🎭 Performer</button>
+  <button id="themeBtn" type="button" title="Toggle light/dark theme">◐ Dark</button>
 </div>
-
-<div class="presets">
-  <span class="presets-label">Presets</span>
-  <button class="preset-btn" data-p="[c4*5 c3!4]">mini notation wonders!</button>
-  <button class="preset-btn" data-p="c4 [e4 g4] a4 b4">basic chord tones</button>
-  <button class="preset-btn" data-p="c4 d4 e4 f4 g4 a4 b4 c5">scale</button>
-  <button class="preset-btn" data-p="[c4 e4 g4] [f4 a4 c5] [g4 b4 d5] c5">I–IV–V–I</button>
-  <button class="preset-btn" data-p="c4@3 r e4 [g4 f4] e4@2">elongation @</button>
-  <button class="preset-btn" data-p="c4*3 e4 g4">speed *</button>
-  <button class="preset-btn" data-p="c4!3 e4">replicate !</button>
-  <button class="preset-btn" data-p="c4 ~ e4 ~ g4 ~ b4 ~">held notes</button>
-  <button class="preset-btn" data-p="[c4 d4 e4 f4] [g4 a4 b4 c5]">subdivisions</button>
-</div>
-
-<div class="options-row">
-  <div class="option">
-    <label for="cyclesOpt">Cycles</label>
-    <select id="cyclesOpt">
-      <option value="1">1</option>
-      <option value="2" selected>2</option>
-      <option value="4">4</option>
-    </select>
-  </div>
-  <div class="option">
-    <label for="meterOpt">Meter</label>
-    <select id="meterOpt">
-      <option value="4/4" selected>4/4</option>
-      <option value="3/4">3/4</option>
-      <option value="6/8">6/8</option>
-    </select>
-  </div>
-  <div class="option">
-    <label for="clefOpt">Clef</label>
-    <select id="clefOpt">
-      <option value="treble" selected>Treble</option>
-      <option value="bass">Bass</option>
-    </select>
-  </div>
-</div>
-
-<div class="status info" id="status">Initialising Verovio…</div>
-
-<div class="score-area" id="scoreArea">
-  <div class="placeholder">
-    <span class="big">𝄞</span>
-    Enter a pattern above and press Convert
-  </div>
-</div>
-
-<details id="eventDetails" style="display:none">
-  <summary>Parsed events</summary>
-  <div class="details-body">
-    <div class="events-grid" id="eventsGrid"></div>
-  </div>
-</details>
-
-<details id="meiDetails" style="display:none">
-  <summary>MEI source</summary>
-  <div class="details-body">
-    <pre id="meiPre" style="font-size:10px;color:var(--muted);white-space:pre-wrap;overflow:auto;max-height:200px"></pre>
-  </div>
-</details>
-
-<footer>
-  Strudel mini-notation parser · Verovio WASM 4.2 · No server required
-</footer>
 
 <script>
 // ─── 1. Strudel mini-notation parser ─────────────────────────────────────────
-// Handles: sequences, sub-cycles [], elongation @N, speed *N, replicate !N, rests r/~
 
 class Fraction {
   constructor(n, d = 1) { this.n = n; this.d = d; this.reduce(); }
@@ -349,367 +789,3046 @@ class Fraction {
     return this;
   }
   add(f) { return new Fraction(this.n * f.d + f.n * this.d, this.d * f.d); }
+  sub(f) { return new Fraction(this.n * f.d - f.n * this.d, this.d * f.d); }
   mul(f) { return new Fraction(this.n * f.n, this.d * f.d); }
+  div(f) { return new Fraction(this.n * f.d, this.d * f.n); }
   toFloat() { return this.n / this.d; }
   toString() { return `${this.n}/${this.d}`; }
 }
 
 function gcd(a, b) { return b === 0 ? a : gcd(b, a % b); }
+function lcm(a, b) { return Math.abs(a * b) / gcd(Math.abs(a), Math.abs(b)); }
+function cmpFrac(a, b) { return a.n * b.d - b.n * a.d; }
+function minFrac(a, b) { return cmpFrac(a, b) <= 0 ? a : b; }
+function maxFrac(a, b) { return cmpFrac(a, b) >= 0 ? a : b; }
+function clamp01Frac(f) {
+  if (cmpFrac(f, new Fraction(0)) < 0) return new Fraction(0);
+  if (cmpFrac(f, new Fraction(1)) > 0) return new Fraction(1);
+  return f;
+}
+function fractionFromFloat(x, maxDen = 384) {
+  if (!Number.isFinite(x)) return new Fraction(0);
+  let best = new Fraction(Math.round(x), 1), bestDiff = Math.abs(x - best.toFloat());
+  for (let d = 1; d <= maxDen; d++) {
+    const n = Math.round(x * d);
+    const diff = Math.abs(x - n / d);
+    if (diff < bestDiff) { best = new Fraction(n, d); bestDiff = diff; }
+    if (diff < 1e-9) break;
+  }
+  return best;
+}
 
-// Tokenise: splits on spaces and brackets; * ! @ may be attached to tokens
+function isPow2(n) { return n > 0 && (n & (n - 1)) === 0; }
+function lowerPow2(n) { let p = 1; while (p * 2 <= n) p *= 2; return p; }
+
+// Bjorklund algorithm — distributes k pulses as evenly as possible over n steps,
+// rotated so the pattern starts with a hit (matching TidalCycles convention).
+function euclidPattern(k, n) {
+  if (k <= 0) return Array(n).fill(false);
+  if (k >= n) return Array(n).fill(true);
+  let ones  = Array.from({length: k},     () => [true]);
+  let zeros = Array.from({length: n - k}, () => [false]);
+  while (zeros.length > 1 && ones.length > 0) {
+    const count = Math.min(ones.length, zeros.length);
+    const [shorter, longer] = ones.length <= zeros.length ? [ones, zeros] : [zeros, ones];
+    const merged = Array.from({length: count}, (_, i) => [...longer[i], ...shorter[i]]);
+    const remaining = longer.slice(count);
+    ones = merged; zeros = remaining;
+  }
+  const flat = [...ones, ...zeros].flat();
+  const firstHit = flat.indexOf(true);
+  return firstHit > 0 ? [...flat.slice(firstHit), ...flat.slice(0, firstHit)] : flat;
+}
+
+// Resolves cycle-dependent node types at render time, returning both the
+// resolved element AND the cycle index its subtree should be evaluated with:
+// - 'alt' (<a b c>) picks one alternative per cycle index
+// - 'slow' (a/3) plays on cycle 0,3,6... and rests on others
+// - 'cycled' remaps the cycle index for its subtree (used by function
+//   transforms like `fast 2`, where the second half of a measure is
+//   "cycle c*2+1" as far as alternation/slow are concerned)
+function resolveNode(el, cycleIndex) {
+  while (el.type === 'alt' || el.type === 'slow' || el.type === 'cycled') {
+    if (el.type === 'alt') {
+      const len = el.alternatives.length;
+      const idx = ((cycleIndex % len) + len) % len;
+      // random choice (|): the staff can't predict Tidal's pick, so show a
+      // deterministic stand-in in grey — the graphic score shows the truth
+      el = el.random ? applyProb(el.alternatives[idx], 0.5) : el.alternatives[idx];
+    } else if (el.type === 'slow') {
+      const phase = ((cycleIndex % el.n) + el.n) % el.n;
+      el = phase === 0 ? el.inner : { type: 'leaf', value: '~', weight: 1 };
+    } else {
+      // JSON round-trips (chain storage) drop functions — treat as identity
+      cycleIndex = typeof el.map === 'function' ? el.map(cycleIndex) : cycleIndex;
+      el = el.inner;
+    }
+  }
+  return { el, c: cycleIndex };
+}
+
+// Tokenises a mini-notation string. Commas inside parentheses (Euclidean
+// syntax: bd(3,8)) are NOT treated as layer separators — only top-level
+// commas split into parallel layers.
+function expandNumericRanges(src) {
+  return String(src).replace(
+    /(^|[\s\[\]<>{|,])(-?\d+)\s*\.{2,3}\s*(-?\d+)(?=$|[\s\]\[<>{|,])/g,
+    (_, prefix, a, b) => {
+      const start = parseInt(a), end = parseInt(b);
+      const step = start <= end ? 1 : -1;
+      const values = [];
+      for (let n = start; step > 0 ? n <= end : n >= end; n += step) values.push(String(n));
+      return prefix + values.join(' ');
+    }
+  );
+}
+
 function tokenise(src) {
-  return src.trim()
-    .replace(/\[/g, ' [ ')
-    .replace(/\]/g, ' ] ')
-    .split(/\s+/)
-    .filter(Boolean);
+  const result = [];
+  let cur = '', depth = 0;
+  for (const ch of expandNumericRanges(src).trim()) {
+    if (ch === '(') { depth++; cur += ch; }
+    else if (ch === ')') { depth = Math.max(0, depth - 1); cur += ch; }
+    else if (depth > 0) { cur += ch; }
+    else if (/\s/.test(ch)) { if (cur) { result.push(cur); cur = ''; } }
+    else if (ch === '[' || ch === ']' || ch === '<' || ch === '>' ||
+             ch === '{' || ch === '}' || ch === '|') {
+      if (cur) { result.push(cur); cur = ''; }
+      result.push(ch);
+    } else if (ch === ',') {
+      if (cur) { result.push(cur); cur = ''; }
+      result.push(',');
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur) result.push(cur);
+  return result;
 }
 
-// Parse modifier suffix from a raw token: c4*3, c4!2, c4@3, [..]@2 etc.
-// Returns { base, op, n } where op is '*', '!', '@', or null
+// A modifier amount may be a plain number or a ratio: bd*4%2 == bd*2.
+function parseModNum(s) {
+  if (s.includes('%')) {
+    const [a, b] = s.split('%').map(parseFloat);
+    return b ? a / b : a;
+  }
+  return parseFloat(s);
+}
+const MOD_NUM_RE = '\\d+(?:\\.\\d+)?(?:%\\d+(?:\\.\\d+)?)?';
+
+const TIME_SHORTHANDS = { w: 1, h: 1/2, t: 1/3, q: 1/4, f: 1/5, x: 1/6, e: 1/8, s: 1/16 };
+function parseTimeValue(raw) {
+  if (raw === undefined || raw === null) return null;
+  let s = String(raw).trim().replace(/^["']|["']$/g, '');
+  if (!s) return null;
+  const shorthand = s.match(/^(\d+(?:\.\d+)?)?([whtqfxes])$/);
+  if (shorthand) return (shorthand[1] ? parseFloat(shorthand[1]) : 1) * TIME_SHORTHANDS[shorthand[2]];
+  const frac = s.match(/^\(?\s*(-?\d+(?:\.\d+)?)\s*\/\s*(-?\d+(?:\.\d+)?)\s*\)?$/);
+  if (frac) {
+    const den = parseFloat(frac[2]);
+    return den ? parseFloat(frac[1]) / den : null;
+  }
+  const n = parseFloat(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseArc(text) {
+  const m = text.trim().match(/^\(?\s*([^,\s]+)\s*,\s*([^)]+?)\s*\)?$/);
+  if (!m) return null;
+  const a = parseTimeValue(m[1]);
+  const b = parseTimeValue(m[2]);
+  if (!(a >= 0) || !(b >= 0) || b <= a) return null;
+  return { start: Math.max(0, Math.min(1, a)), end: Math.max(0, Math.min(1, b)) };
+}
+
+function parseQuotedPattern(text) {
+  const m = text.match(/"([^"]+)"/);
+  if (!m) return null;
+  try {
+    return promotePoly(parseTokens(tokenise(m[1]), 0).layers);
+  } catch { return null; }
+}
+
+function firstQuotedPattern(text) {
+  const m = text.match(/"([^"]+)"/);
+  return m ? m[1] : null;
+}
+
+// Parse modifier suffix: c4*3  c4!2  c4@3  c4/2  bd*4%2
 function parseMod(tok) {
-  const m = tok.match(/^(.*?)([*!@])(\d+(?:\.\d+)?)$/);
+  const m = tok.match(new RegExp(`^(.*?)([*!@/])(${MOD_NUM_RE})$`));
   if (!m) return { base: tok, op: null, n: 1 };
-  return { base: m[1], op: m[2], n: parseFloat(m[3]) };
+  return { base: m[1], op: m[2], n: parseModNum(m[3]) };
 }
 
-function parseTokens(tokens, pos, offset, length) {
-  const elements = [];
+// Split a trailing degrade suffix off a token: bd? → 50%, bd?0.2 → 20%.
+// Returned rest may still carry other modifiers (bd*4? → rest "bd*4").
+function parseDegrade(tok) {
+  const m = tok.match(/^(.+?)\?(\d*\.?\d+)?$/);
+  if (!m) return { rest: tok, prob: 1 };
+  // Tidal semantics: the number is the probability of REMOVAL — bd?0.7 is
+  // degradeBy 0.7, i.e. plays only 30% of the time. Bare ? = 50/50.
+  const prob = m[2] !== undefined ? 1 - Math.min(1, Math.max(0, parseFloat(m[2]))) : 0.5;
+  return { rest: m[1], prob };
+}
+
+// Tag every leaf under `el` as probabilistic (groups recurse so bd*4?
+// marks all four copies).
+function applyProb(el, prob) {
+  if (prob >= 1) return el;
+  if (el.type === 'leaf') return { ...el, prob };
+  if (el.children) return { ...el, children: el.children.map(c => applyProb(c, prob)) };
+  if (el.alternatives) return { ...el, alternatives: el.alternatives.map(c => applyProb(c, prob)) };
+  if (el.inner) return { ...el, inner: applyProb(el.inner, prob) };
+  return el;
+}
+
+function applyProbToLayers(layers, prob) {
+  return layers.map(layer => layer.map(el => applyProb(el, prob)));
+}
+
+// Recursive descent parser. Returns { layers, pos }.
+// Top-level commas create parallel layers (each becomes a MEI <layer>).
+function parseTokens(tokens, pos, closeTok = null) {
+  const layers = [[]];
+  const current = () => layers[layers.length - 1];
+
   while (pos < tokens.length) {
     const tok = tokens[pos];
-    if (tok === ']') { pos++; break; }
+    if (tok === closeTok) { pos++; break; }
+
+    if (tok === ',') { pos++; layers.push([]); continue; }
+
+    // `_` elongation: extends the previous element by one step.
+    // Copy-on-write because bare `!` can alias the previous element.
+    if (tok === '_') {
+      pos++;
+      const cur = current();
+      if (cur.length) {
+        const last = cur[cur.length - 1];
+        cur[cur.length - 1] = { ...last, weight: last.weight + 1 };
+      }
+      continue;
+    }
+
+    // `.` grouping shorthand and `|` random choice: recorded as markers,
+    // resolved by finalize() below once the sequence is complete.
+    if (tok === '.') { pos++; current().push({ type: 'dot' }); continue; }
+    if (tok === '|') { pos++; current().push({ type: 'pipe' }); continue; }
+
+    // Polymetric sequence: {a b c, d e}%N — each comma-part keeps its own
+    // step count and wraps; slots advance across cycles.
+    if (tok === '{') {
+      pos++;
+      const sub = parseTokens(tokens, pos, '}');
+      pos = sub.pos;
+      let steps = null;
+      if (pos < tokens.length) {
+        const m = tokens[pos].match(/^%(\d+)$/);
+        if (m) { steps = parseInt(m[1]); pos++; }
+      }
+      if (!steps) steps = sub.layers[0] ? sub.layers[0].length : 1;
+      // Slot i of a layer shows element (c*steps + i) mod len on cycle c:
+      // an alternation over the layer's elements, cycle-remapped per slot.
+      const mkSlot = (layer, i) => ({
+        type: 'cycled', weight: 1,
+        map: c => c * steps + i,
+        inner: { type: 'alt', alternatives: layer, weight: 1 }
+      });
+      const slotLayers = sub.layers
+        .filter(l => l.length > 0)
+        .map(layer => Array.from({ length: steps }, (_, i) => mkSlot(layer, i)));
+      if (slotLayers.length) {
+        const g = { type: 'group', children: [].concat(...slotLayers), weight: 1 };
+        if (slotLayers.length > 1) g.polyLayers = slotLayers;
+        current().push(g);
+      }
+      continue;
+    }
 
     if (tok === '[') {
       pos++;
-      const sub = parseTokens(tokens, pos, new Fraction(0), new Fraction(1));
+      const sub = parseTokens(tokens, pos, ']');
       pos = sub.pos;
-      // modifier may follow as separate token or be attached — check separate token
       let op = null, n = 1;
       if (pos < tokens.length) {
-        const m = tokens[pos].match(/^([*!@])(\d+(?:\.\d+)?)$/);
-        if (m) { op = m[1]; n = parseFloat(m[2]); pos++; }
+        const m = tokens[pos].match(new RegExp(`^([*!@/])(${MOD_NUM_RE})$`));
+        if (m) { op = m[1]; n = parseModNum(m[2]); pos++; }
+      }
+      let chordValues = null;
+      if (sub.layers.length > 1 && sub.layers.every(l =>
+            l.length === 1 && l[0].type === 'leaf' && l[0].value !== '~' && l[0].value !== 'r')) {
+        chordValues = sub.layers.flatMap(l => l[0].value.split('+'));
+      }
+      const subElements = sub.layers.length > 1 ? [].concat(...sub.layers) : sub.layers[0];
+      const weight = op === '@' ? n : 1;
+      if (op === '!' || op === null) {
+        const repeat = op === '!' ? Math.round(n) : 1;
+        for (let i = 0; i < repeat; i++) {
+          if (chordValues) {
+            current().push({ type: 'leaf', value: chordValues.join('+'), weight });
+            continue;
+          }
+          const g = { type: 'group', children: subElements, weight };
+          // Remember the original parallel layers: if this bracket turns out
+          // to BE the whole pattern (e.g. "[bd(2,8), hh(5,8)]"), promotePoly
+          // restores them as true simultaneous voices.
+          if (op === null && sub.layers.length > 1) g.polyLayers = sub.layers;
+          current().push(g);
+        }
+      } else if (op === '*') {
+        const repeated = [];
+        for (let i = 0; i < Math.round(n); i++) repeated.push(...subElements);
+        current().push({ type: 'group', children: repeated, weight: 1 });
+      } else if (op === '/') {
+        current().push({ type: 'slow', inner: { type: 'group', children: subElements, weight: 1 }, n: Math.round(n), weight: 1 });
+      } else {
+        current().push({ type: 'group', children: subElements, weight });
+      }
+      continue;
+    }
+
+    if (tok === '<') {
+      pos++;
+      const sub = parseTokens(tokens, pos, '>');
+      pos = sub.pos;
+      let op = null, n = 1;
+      if (pos < tokens.length) {
+        const m = tokens[pos].match(new RegExp(`^([*!@])(${MOD_NUM_RE})$`));
+        if (m) { op = m[1]; n = parseModNum(m[2]); pos++; }
       }
       const weight = op === '@' ? n : 1;
-      const repeat = op === '*' ? n : op === '!' ? n : 1;
-      const speed  = op === '*' ? n : 1;
-      if (op === '!' || op === null) {
-        // replicate group N times (! means repeat inline)
-        for (let i = 0; i < Math.round(repeat); i++)
-          elements.push({ type: 'group', children: sub.elements, weight });
-      } else if (op === '*') {
-        // speed: subdivide group into n repetitions within same slot
-        const repeated = [];
-        for (let i = 0; i < Math.round(speed); i++)
-          repeated.push(...sub.elements);
-        elements.push({ type: 'group', children: repeated, weight: 1 });
-      } else {
-        elements.push({ type: 'group', children: sub.elements, weight });
-      }
-    } else {
-      const { base, op, n } = parseMod(tok);
+      current().push({ type: 'alt', alternatives: sub.layers[0], weight });
+      continue;
+    }
+
+    if (tok === '!') {
       pos++;
-      if (op === '@') {
-        elements.push({ type: 'leaf', value: base, weight: n });
-      } else if (op === '!') {
-        // replicate: insert n copies, each with weight 1
-        for (let i = 0; i < Math.round(n); i++)
-          elements.push({ type: 'leaf', value: base, weight: 1 });
-      } else if (op === '*') {
-        // speed up: n equal copies packed into one slot (weight 1 total)
-        // model as a group of n children
-        const children = [];
-        for (let i = 0; i < Math.round(n); i++)
-          children.push({ type: 'leaf', value: base, weight: 1 });
-        elements.push({ type: 'group', children, weight: 1 });
-      } else {
-        elements.push({ type: 'leaf', value: base, weight: 1 });
+      const cur = current();
+      if (cur.length) cur.push(cur[cur.length - 1]);
+      continue;
+    }
+
+    // Euclidean rhythm: value(k,n) or value(k,n,rotation)
+    const eucM = tok.match(/^(.+?)\((\d+),(\d+)(?:,(\d+))?\)$/);
+    if (eucM) {
+      pos++;
+      let hits = euclidPattern(parseInt(eucM[2]), parseInt(eucM[3]));
+      if (eucM[4]) {
+        const r = parseInt(eucM[4]) % hits.length;
+        hits = [...hits.slice(r), ...hits.slice(0, r)];
       }
+      const children = hits.map(hit => ({ type: 'leaf', value: hit ? eucM[1] : '~', weight: 1 }));
+      current().push({ type: 'group', children, weight: 1 });
+      continue;
+    }
+
+    // Standalone degrade token (e.g. from "[bd sn]?0.3" — the tokeniser
+    // splits it off after the closing bracket): applies to the previous
+    // element in this sequence.
+    const standalone = tok.match(/^\?(\d*\.?\d+)?$/);
+    if (standalone) {
+      pos++;
+      const cur = current();
+      if (cur.length) {
+        const prob = standalone[1] !== undefined
+          ? 1 - Math.min(1, Math.max(0, parseFloat(standalone[1]))) : 0.5;
+        cur[cur.length - 1] = applyProb(cur[cur.length - 1], prob);
+      }
+      continue;
+    }
+
+    // Degrade is stripped first so it composes with other modifiers:
+    // bd*4?0.2 → four copies, each 20% likely.
+    const { rest, prob } = parseDegrade(tok);
+    const { base, op, n } = parseMod(rest);
+    pos++;
+    const push = el => current().push(applyProb(el, prob));
+    if (op === '@') {
+      push({ type: 'leaf', value: base, weight: n });
+    } else if (op === '!') {
+      for (let i = 0; i < Math.round(n); i++)
+        push({ type: 'leaf', value: base, weight: 1 });
+    } else if (op === '*') {
+      const children = [];
+      for (let i = 0; i < Math.round(n); i++)
+        children.push({ type: 'leaf', value: base, weight: 1 });
+      push({ type: 'group', children, weight: 1 });
+    } else if (op === '/') {
+      push({ type: 'slow', inner: { type: 'leaf', value: base, weight: 1 }, n: Math.round(n), weight: 1 });
+    } else {
+      push({ type: 'leaf', value: base, weight: 1 });
     }
   }
-  return { elements, pos };
+
+  // Resolve the `.` and `|` markers now that the sequence is complete.
+  const splitRuns = (seq, markerType) => {
+    const runs = [];
+    let run = [];
+    for (const e of seq) {
+      if (e.type === markerType) { if (run.length) runs.push(run); run = []; }
+      else run.push(e);
+    }
+    if (run.length) runs.push(run);
+    return runs;
+  };
+  const finalize = seq => {
+    // `|` random choice: one pick per cycle. Random can't live honestly on
+    // a staff, so the pick renders grey (probabilistic), like `?`.
+    if (seq.some(e => e.type === 'pipe')) {
+      const alternatives = splitRuns(seq, 'pipe').map(r =>
+        r.length === 1 ? r[0] : { type: 'group', children: finalize(r), weight: 1 });
+      return [{ type: 'alt', alternatives, weight: 1, random: true }];
+    }
+    // `.` grouping shorthand: bd sd . hh hh hh == [bd sd] [hh hh hh]
+    if (seq.some(e => e.type === 'dot')) {
+      return splitRuns(seq, 'dot').map(r =>
+        r.length === 1 ? r[0] : { type: 'group', children: r, weight: 1 });
+    }
+    return seq;
+  };
+
+  return { layers: layers.map(finalize), pos };
 }
 
-function elementsToEvents(elements, offset, length) {
+// ─── 1b. Tidal function chains (rev, fast, every, jux…) ─────────────────────
+// Parses the Haskell-side text between `dN $` and the quoted pattern, e.g.
+// "every 4 rev $ fast 2 $ jux rev". Only deterministic structural transforms
+// are translated — random functions (sometimes, irand…) and effects (cut,
+// gain…) can't honestly live on a staff; the graphic score shows those.
+
+const SUPPORTED_FNS = new Set([
+  'rev', 'palindrome', 'fast', 'density', 'hurry', 'ply', 'every', "every'", 'foldEvery',
+  'repeatCycles', 'jux', 'juxBy', 'superimpose', 'iter', "iter'", 'degradeBy', 'unDegradeBy',
+  'euclid', 'euclidInv', 'euclidOff', 'euclidFull', 'whenmod', 'rot', 'always', 'never', 'struct',
+  'mask', 'sew', 'stitch', 'sometimes', 'sometimesBy', 'someCycles', 'someCyclesBy',
+  'almostAlways', 'often', 'rarely', 'almostNever', 'choose', 'wchoose', 'cycleChoose',
+  'slow', 'sparsity', 'fastGap', 'densityGap', 'compress', 'zoom', 'within', 'off',
+  'press', 'pressBy', 'swing', 'swingBy', 'scale', 'toScale', 'arp', 'arpg', 'arpeggiate',
+  'rolled', 'rolledBy'
+]);
+
+function parseBoolPatternArg(text) {
+  const pat = firstQuotedPattern(text);
+  if (!pat) return null;
+  try { return parseTokens(tokenise(pat), 0).layers[0]; }
+  catch { return null; }
+}
+
+function parseChoiceItems(text) {
+  const q = firstQuotedPattern(text);
+  if (q) return q.split(/\s+/).filter(Boolean);
+  const m = text.match(/\[(.+)\]/);
+  if (!m) return [];
+  return m[1]
+    .split(/,(?![^()]*\))/)
+    .map(s => s.trim().replace(/^["']|["']$/g, ''))
+    .filter(Boolean)
+    .map(s => {
+      const pair = s.match(/^\(?\s*([^,\s()]+)\s*,\s*([0-9.]+)\s*\)?$/);
+      return pair ? { value: pair[1].replace(/^["']|["']$/g, ''), weight: parseFloat(pair[2]) } : s;
+    });
+}
+
+function choicesToAlt(items, weighted = false) {
+  const alternatives = [];
+  for (const item of items) {
+    const value = typeof item === 'string' ? item : item.value;
+    const prob = weighted && typeof item !== 'string' && Number.isFinite(item.weight) ? Math.max(0.05, Math.min(1, item.weight)) : 0.5;
+    alternatives.push(applyProb({ type: 'leaf', value, weight: 1 }, prob));
+  }
+  return [{ type: 'alt', alternatives, weight: 1, random: true }];
+}
+
+const PROB_ALIASES = {
+  sometimes: 0.5,
+  often: 0.75,
+  rarely: 0.25,
+  almostAlways: 0.9,
+  almostNever: 0.1,
+  someCycles: 0.5
+};
+
+// One segment ("every 4 rev") → descriptor {fn, n?, inner?} or {fn:'?', raw}.
+// Parentheses act as grouping only, so "every 2 (jux rev)" parses like
+// "every 2 jux rev".
+function parseChainSegment(seg) {
+  // struct carries a quoted boolean pattern — grab it before word-splitting
+  const structM = seg.trim().match(/^struct\s+"([^"]+)"$/);
+  if (structM) {
+    try {
+      const bool = parseTokens(tokenise(structM[1]), 0).layers[0];
+      return { fn: 'struct', bool, raw: seg.trim() };
+    } catch { return { fn: '?', raw: seg.trim() }; }
+  }
+
+  const maskM = seg.trim().match(/^mask\s+"([^"]+)"$/);
+  if (maskM) {
+    try {
+      const bool = parseTokens(tokenise(maskM[1]), 0).layers[0];
+      return { fn: 'mask', bool, raw: seg.trim() };
+    } catch { return { fn: '?', raw: seg.trim() }; }
+  }
+
+  const sewM = seg.trim().match(/^(sew|stitch)\s+"([^"]+)"\s+"([^"]+)"$/);
+  if (sewM) {
+    try {
+      const bool = parseTokens(tokenise(sewM[2]), 0).layers[0];
+      const altLayers = promotePoly(parseTokens(tokenise(sewM[3]), 0).layers);
+      return { fn: sewM[1], bool, altLayers, raw: seg.trim() };
+    } catch { return { fn: '?', raw: seg.trim() }; }
+  }
+
+  const euclidFullM = seg.trim().match(/^euclidFull\s+(\d+)\s+(\d+)(?:\s+"([^"]+)")?$/);
+  if (euclidFullM) {
+    const k = parseInt(euclidFullM[1]), n = parseInt(euclidFullM[2]);
+    let altLayers = [[{ type: 'leaf', value: '~', weight: 1 }]];
+    if (euclidFullM[3]) {
+      try { altLayers = promotePoly(parseTokens(tokenise(euclidFullM[3]), 0).layers); }
+      catch { return { fn: '?', raw: seg.trim() }; }
+    }
+    return { fn: 'euclidFull', k, n, altLayers, raw: seg.trim() };
+  }
+
+  const arcM = seg.trim().match(/^(compress|zoom)\s+(\([^)]+\)|[^ ]+)$/);
+  if (arcM) {
+    const arc = parseArc(arcM[2]);
+    return arc ? { fn: arcM[1], ...arc, raw: seg.trim() } : { fn: '?', raw: seg.trim() };
+  }
+
+  const withinM = seg.trim().match(/^within\s+(\([^)]+\))\s+(.+)$/);
+  if (withinM) {
+    const arc = parseArc(withinM[1]);
+    const inner = parseChainSegment(withinM[2]);
+    if (!arc || !inner || inner.fn === '?') return { fn: '?', raw: seg.trim() };
+    return { fn: 'within', ...arc, inner, raw: seg.trim() };
+  }
+
+  const offM = seg.trim().match(/^off\s+([^\s]+)\s+(.+)$/);
+  if (offM) {
+    const amount = parseTimeValue(offM[1]);
+    const inner = parseChainSegment(offM[2]);
+    if (amount === null || !inner || inner.fn === '?') return { fn: '?', raw: seg.trim() };
+    return { fn: 'off', amount, inner, raw: seg.trim() };
+  }
+
+  const choiceM = seg.trim().match(/^(choose|cycleChoose|wchoose)\s+(.+)$/);
+  if (choiceM) {
+    const items = parseChoiceItems(choiceM[2]);
+    if (!items.length) return { fn: '?', raw: seg.trim() };
+    return { fn: choiceM[1], items, raw: seg.trim() };
+  }
+
+  const scaleM = seg.trim().match(/^(scale|toScale)\s+"?([A-Za-z0-9#_-]+)"?(?:\s+"?([a-gA-G][sf#b]?\d*)"?)?$/);
+  if (scaleM) {
+    return { fn: 'scale', scale: scaleM[2], root: scaleM[3] || 'c5', raw: seg.trim() };
+  }
+
+  const words = seg.replace(/[()]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
+  const [head, ...rest] = words;
+  if (!SUPPORTED_FNS.has(head)) return { fn: '?', raw: seg.trim() };
+
+  if (head === 'rev' || head === 'palindrome') return { fn: head, raw: seg.trim() };
+  if (head === 'always') {
+    const inner = parseChainSegment(rest.join(' '));
+    if (!inner || inner.fn === '?') return { fn: '?', raw: seg.trim() };
+    return { ...inner, raw: seg.trim() };
+  }
+  if (head === 'never') return { fn: 'never', raw: seg.trim() };
+
+  if (head === 'superimpose') {
+    const inner = parseChainSegment(rest.join(' '));
+    if (!inner || inner.fn === '?') return { fn: '?', raw: seg.trim() };
+    return { fn: 'superimpose', inner, raw: seg.trim() };
+  }
+
+  if (head === 'juxBy') {
+    const inner = parseChainSegment(rest.slice(1).join(' '));
+    if (!inner || inner.fn === '?') return { fn: '?', raw: seg.trim() };
+    return { fn: 'jux', inner, raw: seg.trim() }; // stereo width is not notation
+  }
+
+  if (head === 'euclid' || head === 'euclidInv' || head === 'euclidOff') {
+    const k = parseInt(rest[0]), n = parseInt(rest[1]);
+    const o = head === 'euclidOff' ? parseInt(rest[2]) : 0;
+    if (!Number.isInteger(k) || !Number.isInteger(n) || n < 1 || !Number.isInteger(o))
+      return { fn: '?', raw: seg.trim() };
+    return { fn: head, k, n, o, raw: seg.trim() };
+  }
+
+  if (head === 'whenmod') {
+    const a = parseInt(rest[0]), b = parseInt(rest[1]);
+    const inner = parseChainSegment(rest.slice(2).join(' '));
+    if (!Number.isInteger(a) || a < 1 || !Number.isInteger(b) || !inner || inner.fn === '?')
+      return { fn: '?', raw: seg.trim() };
+    return { fn: 'whenmod', a, b, inner, raw: seg.trim() };
+  }
+
+  if (head === "every'") {
+    const n = parseInt(rest[0]), offset = parseInt(rest[1]);
+    const inner = parseChainSegment(rest.slice(2).join(' '));
+    if (!Number.isInteger(n) || n < 1 || !Number.isInteger(offset) || !inner || inner.fn === '?')
+      return { fn: '?', raw: seg.trim() };
+    return { fn: "every'", n, offset, inner, raw: seg.trim() };
+  }
+
+  if (head === 'foldEvery') {
+    const list = (rest[0] || '').match(/^\[([0-9,\s]+)\]$/);
+    const ns = list ? list[1].split(',').map(s => parseInt(s.trim())).filter(n => Number.isInteger(n) && n > 0) : [];
+    const inner = parseChainSegment(rest.slice(1).join(' '));
+    if (!ns.length || !inner || inner.fn === '?') return { fn: '?', raw: seg.trim() };
+    return { fn: 'foldEvery', ns, inner, raw: seg.trim() };
+  }
+
+  if (head === 'rot') {
+    const n = parseInt(rest[0]);
+    if (!Number.isInteger(n)) return { fn: '?', raw: seg.trim() };
+    return { fn: 'rot', n, raw: seg.trim() };
+  }
+
+  if (head === 'slow' || head === 'sparsity' || head === 'fastGap' || head === 'densityGap') {
+    const n = parseInt(rest[0]);
+    if (!Number.isInteger(n) || n < 1) return { fn: '?', raw: seg.trim() };
+    const fn = head === 'sparsity' ? 'slow' : head === 'densityGap' ? 'fastGap' : head;
+    return { fn, n, raw: seg.trim() };
+  }
+
+  if (head === 'press') {
+    return { fn: 'press', raw: seg.trim() };
+  }
+
+  if (head === 'swing') {
+    // Tidal: swing n == swingBy (1/3) n; default 4 when omitted
+    const n = rest[0] !== undefined ? parseInt(rest[0]) : 4;
+    if (!Number.isInteger(n) || n < 1) return { fn: '?', raw: seg.trim() };
+    return { fn: 'swing', n, raw: seg.trim() };
+  }
+
+  if (head === 'pressBy') {
+    const amount = parseTimeValue(rest[0]);
+    if (amount === null) return { fn: '?', raw: seg.trim() };
+    return { fn: 'pressBy', amount, raw: seg.trim() };
+  }
+
+  if (head === 'swingBy') {
+    const amount = parseTimeValue(rest[0]);
+    const slices = parseInt(rest[1]);
+    if (amount === null || !Number.isInteger(slices) || slices < 1) return { fn: '?', raw: seg.trim() };
+    return { fn: 'swingBy', amount, slices, raw: seg.trim() };
+  }
+
+  if (head === 'arp' || head === 'arpg' || head === 'arpeggiate') {
+    // Tidal writes the mode quoted (arp "down") — strip the quotes.
+    return { fn: 'arp', mode: (rest[0] || 'up').replace(/"/g, ''), raw: seg.trim() };
+  }
+
+  if (head === 'rolled' || head === 'rolledBy') {
+    const amount = head === 'rolledBy' ? (parseTimeValue(rest[0]) ?? 0.08) : 0.08;
+    return { fn: 'rolled', amount, raw: seg.trim() };
+  }
+
+  if (head === 'fast' || head === 'density' || head === 'hurry' || head === 'ply' || head === 'iter' || head === "iter'" || head === 'repeatCycles') {
+    const n = parseInt(rest[0]);
+    if (!Number.isInteger(n) || n < 1) return { fn: '?', raw: seg.trim() };
+    // hurry = fast + sample playback speed; the speed part doesn't change
+    // rhythm, so for notation it IS fast.
+    const fn = (head === 'density' || head === 'hurry') ? 'fast' : head;
+    return { fn, n, raw: seg.trim() };
+  }
+
+  if (head === 'degradeBy' || head === 'unDegradeBy') {
+    const x = parseFloat(rest[0]);
+    if (!(x >= 0 && x <= 1)) return { fn: '?', raw: seg.trim() };
+    return { fn: head, n: x, raw: seg.trim() };
+  }
+
+  if (head === 'sometimesBy' || head === 'someCyclesBy') {
+    const p = parseFloat(rest[0]);
+    const inner = parseChainSegment(rest.slice(1).join(' '));
+    if (!(p >= 0 && p <= 1) || !inner || inner.fn === '?') return { fn: '?', raw: seg.trim() };
+    return { fn: 'probTransform', prob: p, inner, raw: seg.trim() };
+  }
+
+  if (PROB_ALIASES[head] !== undefined) {
+    const inner = parseChainSegment(rest.join(' '));
+    if (!inner || inner.fn === '?') return { fn: '?', raw: seg.trim() };
+    return { fn: 'probTransform', prob: PROB_ALIASES[head], inner, raw: seg.trim() };
+  }
+
+  if (head === 'every') {
+    const n = parseInt(rest[0]);
+    const inner = parseChainSegment(rest.slice(1).join(' '));
+    if (!Number.isInteger(n) || n < 1 || !inner || inner.fn === '?') return { fn: '?', raw: seg.trim() };
+    return { fn: 'every', n, inner, raw: seg.trim() };
+  }
+
+  if (head === 'jux') {
+    const inner = parseChainSegment(rest.join(' '));
+    if (!inner || inner.fn === '?') return { fn: '?', raw: seg.trim() };
+    return { fn: 'jux', inner, raw: seg.trim() };
+  }
+
+  return { fn: '?', raw: seg.trim() };
+}
+
+function parseChain(text) {
+  if (!text || !text.trim()) return [];
+  return text.split('$').map(parseChainSegment).filter(Boolean);
+}
+
+// "[a, b]" as the entire pattern is the same as top-level "a, b" — restore
+// the bracket's parallel layers as real voices instead of a flat sequence.
+function promotePoly(layers) {
+  if (layers.length === 1 && layers[0].length === 1) {
+    const el = layers[0][0];
+    if (el.type === 'group' && el.polyLayers) return el.polyLayers;
+  }
+  return layers;
+}
+
+// Deep-reverse a sequence: children order flips at every level. Alternation
+// keeps its per-cycle pick order (rev reverses time, not the cycle picks).
+function revElements(elements) {
+  return elements.slice().reverse().map(el => {
+    if (el.children) return { ...el, children: revElements(el.children) };
+    if (el.inner)    return { ...el, inner: revElements([el.inner])[0] };
+    return el;
+  });
+}
+
+function plyElements(elements, n) {
+  return elements.map(el => {
+    if (el.type === 'leaf') {
+      const children = Array.from({ length: n }, () => ({ ...el, weight: 1 }));
+      return { type: 'group', children, weight: el.weight };
+    }
+    if (el.children) return { ...el, children: plyElements(el.children, n) };
+    if (el.inner)    return { ...el, inner: plyElements([el.inner], n)[0] };
+    return el;
+  });
+}
+
+// Rotate the top-level sequence so it starts (c%n)/n of a cycle later —
+// exact when that lands on an element boundary, else nearest boundary
+// (flagged so the status line reports it as approximated).
+let iterApproximated = 0;
+function iterElements(elements, n, cycleIndex) {
+  const k = ((cycleIndex % n) + n) % n;
+  if (k === 0 || !elements.length) return elements;
+  const W = elements.reduce((s, e) => s + e.weight, 0);
+  const target = W * k / n;
+  let acc = 0, best = 0, bestDiff = Infinity;
+  for (let i = 0; i <= elements.length; i++) {
+    const diff = Math.abs(acc - target);
+    if (diff < bestDiff) { bestDiff = diff; best = i; }
+    if (i < elements.length) acc += elements[i].weight;
+  }
+  if (bestDiff > 1e-9) iterApproximated++;
+  return [...elements.slice(best), ...elements.slice(0, best)];
+}
+
+// Which value of the base pattern is sounding at cycle position p (0..1)?
+function valueAtPosition(events, p) {
+  for (const e of events) {
+    if (e.begin.toFloat() <= p + 1e-9 && p < e.end.toFloat() - 1e-9) return e.value;
+  }
+  let v = '~';
+  for (const e of events) if (e.begin.toFloat() <= p + 1e-9) v = e.value;
+  return v;
+}
+
+// struct: clone the boolean tree, filling truthy leaves with the base
+// pattern's value at that time position, falsy leaves with rests. The
+// boolean pattern's structure (groups, tuplets) becomes the notation.
+function structApply(boolEls, events, offset, length, cycleIndex) {
+  const total = boolEls.reduce((s, e) => s + e.weight, 0);
+  let cursor = offset;
+  const out = [];
+  for (const raw of boolEls) {
+    const elLen = length.mul(new Fraction(raw.weight, total));
+    const { el, c } = resolveNode(raw, cycleIndex);
+    if (el.type === 'leaf') {
+      const truthy = el.value === 't' || el.value === 'true' || el.value === '1';
+      out.push({
+        type: 'leaf',
+        value: truthy ? valueAtPosition(events, cursor.toFloat()) : '~',
+        weight: raw.weight
+      });
+    } else {
+      out.push({ type: 'group', children: structApply(el.children, events, cursor, elLen, c), weight: raw.weight });
+    }
+    cursor = cursor.add(elLen);
+  }
+  return out;
+}
+
+function selectApply(boolEls, trueEvents, falseEvents, offset, length, cycleIndex) {
+  const total = boolEls.reduce((s, e) => s + e.weight, 0);
+  let cursor = offset;
+  const out = [];
+  for (const raw of boolEls) {
+    const elLen = length.mul(new Fraction(raw.weight, total));
+    const { el, c } = resolveNode(raw, cycleIndex);
+    if (el.type === 'leaf') {
+      const truthy = el.value === 't' || el.value === 'true' || el.value === '1';
+      out.push({
+        type: 'leaf',
+        value: valueAtPosition(truthy ? trueEvents : falseEvents, cursor.toFloat()),
+        weight: raw.weight
+      });
+    } else {
+      out.push({
+        type: 'group',
+        children: selectApply(el.children, trueEvents, falseEvents, cursor, elLen, c),
+        weight: raw.weight
+      });
+    }
+    cursor = cursor.add(elLen);
+  }
+  return out;
+}
+
+function maskApply(boolEls, events, offset, length, cycleIndex) {
+  const total = boolEls.reduce((s, e) => s + e.weight, 0);
+  let cursor = offset;
+  const out = [];
+  for (const raw of boolEls) {
+    const elLen = length.mul(new Fraction(raw.weight, total));
+    const { el, c } = resolveNode(raw, cycleIndex);
+    if (el.type === 'leaf') {
+      const truthy = el.value === 't' || el.value === 'true' || el.value === '1';
+      out.push({
+        type: 'leaf',
+        value: truthy ? valueAtPosition(events, cursor.toFloat()) : '~',
+        weight: raw.weight
+      });
+    } else {
+      out.push({ type: 'group', children: maskApply(el.children, events, cursor, elLen, c), weight: raw.weight });
+    }
+    cursor = cursor.add(elLen);
+  }
+  return out;
+}
+
+// rot n: rotate the VALUES among sounding leaves while the rhythm (and
+// every rest) stays exactly where it is.
+function rotValues(elements, n) {
+  const values = [];
+  (function collect(els) {
+    for (const e of els) {
+      if (e.type === 'leaf') { if (e.value !== '~' && e.value !== 'r') values.push(e.value); }
+      else if (e.alternatives) collect(e.alternatives);
+      else if (e.children) collect(e.children);
+      else if (e.inner) collect([e.inner]);
+    }
+  })(elements);
+  if (!values.length) return elements;
+  const L = values.length;
+  let idx = 0;
+  const pick = () => values[((idx++ + n) % L + L) % L];
+  const rebuild = els => els.map(e => {
+    if (e.type === 'leaf') return (e.value === '~' || e.value === 'r') ? e : { ...e, value: pick() };
+    if (e.alternatives) return { ...e, alternatives: rebuild(e.alternatives) };
+    if (e.children) return { ...e, children: rebuild(e.children) };
+    if (e.inner) return { ...e, inner: rebuild([e.inner])[0] };
+    return e;
+  });
+  return rebuild(elements);
+}
+
+function chordLeafNames(value) {
+  const chord = parseChord(value);
+  if (!chord || !chord.chord) return null;
+  return chord.chord.map(pitchInfoToTidalName);
+}
+
+function orderedArpValues(values, mode) {
+  if (mode === 'down') return values.slice().reverse();
+  if (mode === 'updown') return [...values, ...values.slice(1, -1).reverse()];
+  if (mode === 'downup') {
+    const down = values.slice().reverse();
+    return [...down, ...down.slice(1, -1).reverse()];
+  }
+  if (mode === 'converge') {
+    const out = [];
+    let l = 0, r = values.length - 1;
+    while (l <= r) { out.push(values[l++]); if (l <= r) out.push(values[r--]); }
+    return out;
+  }
+  if (mode === 'diverge') {
+    const mid = Math.floor((values.length - 1) / 2);
+    const out = [values[mid]];
+    for (let i = 1; out.length < values.length; i++) {
+      if (mid - i >= 0) out.push(values[mid - i]);
+      if (mid + i < values.length) out.push(values[mid + i]);
+    }
+    return out;
+  }
+  return values;
+}
+
+function arpElements(elements, mode = 'up') {
+  return elements.map(el => {
+    if (el.type === 'leaf') {
+      const values = chordLeafNames(el.value);
+      if (!values) return el;
+      return { type: 'group', children: orderedArpValues(values, mode).map(value => ({ type: 'leaf', value, weight: 1, prob: el.prob })), weight: el.weight };
+    }
+    if (el.children) return { ...el, children: arpElements(el.children, mode) };
+    if (el.alternatives) return { ...el, alternatives: arpElements(el.alternatives, mode) };
+    if (el.inner) return { ...el, inner: arpElements([el.inner], mode)[0] };
+    return el;
+  });
+}
+
+function rolledElements(elements, amount = 0.08) {
+  return elements.map(el => {
+    if (el.type === 'leaf') {
+      const values = chordLeafNames(el.value);
+      if (!values) return el;
+      const restWeight = Math.max(0.05, Math.min(0.45, amount));
+      return {
+        type: 'group',
+        children: values.map((value, i) => ({ type: 'leaf', value, weight: i === values.length - 1 ? 1 : restWeight, prob: el.prob })),
+        weight: el.weight
+      };
+    }
+    if (el.children) return { ...el, children: rolledElements(el.children, amount) };
+    if (el.alternatives) return { ...el, alternatives: rolledElements(el.alternatives, amount) };
+    if (el.inner) return { ...el, inner: rolledElements([el.inner], amount)[0] };
+    return el;
+  });
+}
+
+// Apply one transform to a single layer (a sequence of elements).
+function applyTransform(elements, t, cycleIndex) {
+  switch (t.fn) {
+    case 'rev':        return revElements(elements);
+    case 'palindrome': return ((cycleIndex % 2) + 2) % 2 === 1 ? revElements(elements) : elements;
+    case 'ply':        return plyElements(elements, t.n);
+    case 'iter':       return iterElements(elements, t.n, cycleIndex);
+    case 'slow': {
+      const phase = ((cycleIndex % t.n) + t.n) % t.n;
+      return sliceElements(elements, phase / t.n, (phase + 1) / t.n, Math.floor(cycleIndex / t.n));
+    }
+    case 'fastGap':
+      return compressElements(elements, 0, 1 / t.n);
+    case 'compress':
+      return compressElements(elements, t.start, t.end);
+    case 'zoom':
+      return sliceElements(elements, t.start, t.end, cycleIndex);
+    case 'press':
+      return pressElements(elements, 0.5);
+    case 'pressBy':
+      return pressElements(elements, t.amount);
+    case 'swing':
+      return swingElements(elements, 1/3, t.n || 4, cycleIndex);
+    case 'swingBy':
+      return swingElements(elements, t.amount, t.slices, cycleIndex);
+    case 'scale':
+      return scaleValues(elements, t.scale, t.root);
+    case 'arp':
+      return arpElements(elements, t.mode);
+    case 'rolled':
+      return rolledElements(elements, t.amount);
+    // degradeBy x: each event REMOVED with probability x → plays with 1-x.
+    // unDegradeBy x: each event KEPT with probability x.
+    case 'degradeBy':   return elements.map(el => applyProb(el, 1 - t.n));
+    case 'unDegradeBy': return elements.map(el => applyProb(el, t.n));
+    case "iter'":       return iterElements(elements, t.n, -cycleIndex);
+    case 'rot':         return rotValues(elements, t.n);
+    case 'never':       return elements;
+    case 'euclid':
+    case 'euclidInv':
+    case 'euclidOff': {
+      const events = elementsToEvents(elements, new Fraction(0), new Fraction(1), cycleIndex);
+      let hits = euclidPattern(t.k, t.n);
+      if (t.o) {
+        const r = ((t.o % hits.length) + hits.length) % hits.length;
+        hits = [...hits.slice(r), ...hits.slice(0, r)];
+      }
+      if (t.fn === 'euclidInv') hits = hits.map(h => !h);
+      const children = hits.map((hit, i) => ({
+        type: 'leaf',
+        value: hit ? valueAtPosition(events, i / t.n) : '~',
+        weight: 1
+      }));
+      return [{ type: 'group', children, weight: 1 }];
+    }
+    case 'euclidFull': {
+      const events = elementsToEvents(elements, new Fraction(0), new Fraction(1), cycleIndex);
+      const altLayer = (t.altLayers && t.altLayers[0]) || [{ type: 'leaf', value: '~', weight: 1 }];
+      const altEvents = elementsToEvents(altLayer, new Fraction(0), new Fraction(1), cycleIndex);
+      const hits = euclidPattern(t.k, t.n);
+      const children = hits.map((hit, i) => ({
+        type: 'leaf',
+        value: valueAtPosition(hit ? events : altEvents, i / t.n),
+        weight: 1
+      }));
+      return [{ type: 'group', children, weight: 1 }];
+    }
+    case 'struct': {
+      const events = elementsToEvents(elements, new Fraction(0), new Fraction(1), cycleIndex);
+      return structApply(t.bool, events, new Fraction(0), new Fraction(1), cycleIndex);
+    }
+    case 'mask': {
+      const events = elementsToEvents(elements, new Fraction(0), new Fraction(1), cycleIndex);
+      return maskApply(t.bool, events, new Fraction(0), new Fraction(1), cycleIndex);
+    }
+    case 'sew':
+    case 'stitch': {
+      const events = elementsToEvents(elements, new Fraction(0), new Fraction(1), cycleIndex);
+      const altLayer = (t.altLayers && t.altLayers[0]) || [{ type: 'leaf', value: '~', weight: 1 }];
+      const altEvents = elementsToEvents(altLayer, new Fraction(0), new Fraction(1), cycleIndex);
+      return selectApply(t.bool, events, altEvents, new Fraction(0), new Fraction(1), cycleIndex);
+    }
+    case 'fast': {
+      // N copies squeezed into one cycle; copy k sees cycle c*N+k so that
+      // alternation (<a b>) and slow (a/2) keep advancing inside the measure.
+      const children = [];
+      for (let k = 0; k < t.n; k++) {
+        const kk = k;
+        children.push({
+          type: 'cycled', weight: 1,
+          map: c => c * t.n + kk,
+          inner: { type: 'group', children: elements, weight: 1 }
+        });
+      }
+      return [{ type: 'group', children, weight: 1 }];
+    }
+    case 'repeatCycles':
+      return [{
+        type: 'cycled', weight: 1,
+        map: c => Math.floor(c / t.n),
+        inner: { type: 'group', children: elements, weight: 1 }
+      }];
+    default: return elements; // '?' and anything unknown: untranslated
+  }
+}
+
+// One transform at the layer-list level. jux and every live here (not in
+// applyTransform) because they change the NUMBER of layers or wrap other
+// layer-level transforms — this is what lets "every 2 (jux rev)" nest:
+// on matching cycles the jux fires and the staff grows a second voice.
+function applyTransformLayers(layers, t, cycleIndex) {
+  if (t.fn === 'jux' || t.fn === 'superimpose')
+    return layers.flatMap(layer => [layer, ...applyTransformLayers([layer], t.inner, cycleIndex)]);
+  if (t.fn === 'every')
+    return ((cycleIndex % t.n) + t.n) % t.n === 0
+      ? applyTransformLayers(layers, t.inner, cycleIndex) : layers;
+  if (t.fn === "every'")
+    return ((cycleIndex % t.n) + t.n) % t.n === ((t.offset % t.n) + t.n) % t.n
+      ? applyTransformLayers(layers, t.inner, cycleIndex) : layers;
+  if (t.fn === 'foldEvery') {
+    let out = layers;
+    for (const n of t.ns)
+      if (((cycleIndex % n) + n) % n === 0) out = applyTransformLayers(out, t.inner, cycleIndex);
+    return out;
+  }
+  if (t.fn === 'whenmod')
+    return ((cycleIndex % t.a) + t.a) % t.a >= t.b
+      ? applyTransformLayers(layers, t.inner, cycleIndex) : layers;
+  if (t.fn === 'probTransform')
+    // Both possibilities visible: the base pattern in black (what is
+    // certain) plus the transformed version as a grey ghost voice shaded
+    // by its probability (what might happen).
+    return layers.flatMap(layer => [
+      layer,
+      ...applyProbToLayers(applyTransformLayers([layer], t.inner, cycleIndex), t.prob)
+    ]);
+  if (t.fn === 'choose' || t.fn === 'wchoose' || t.fn === 'cycleChoose')
+    return layers.map(() => choicesToAlt(t.items, t.fn === 'wchoose'));
+  if (t.fn === 'within') {
+    return layers.flatMap(layer => {
+      const before = t.start > 0 ? sliceElements(layer, 0, t.start, cycleIndex) : [];
+      const middle = sliceElements(layer, t.start, t.end, cycleIndex);
+      const after = t.end < 1 ? sliceElements(layer, t.end, 1, cycleIndex) : [];
+      const transformed = applyTransformLayers([middle], t.inner, cycleIndex);
+      const primary = [];
+      if (before.length) primary.push({ type: 'group', children: before, weight: t.start });
+      primary.push({ type: 'group', children: transformed[0] || middle, weight: t.end - t.start });
+      if (after.length) primary.push({ type: 'group', children: after, weight: 1 - t.end });
+      const extras = transformed.slice(1).map(extra => {
+        const out = [];
+        if (t.start > 0) out.push({ type: 'leaf', value: '~', weight: t.start });
+        out.push({ type: 'group', children: extra, weight: t.end - t.start });
+        if (t.end < 1) out.push({ type: 'leaf', value: '~', weight: 1 - t.end });
+        return out;
+      });
+      return [primary, ...extras];
+    });
+  }
+  if (t.fn === 'off') {
+    return layers.flatMap(layer => {
+      const transformed = applyTransformLayers([layer], t.inner, cycleIndex);
+      return [layer, ...transformed.map(l => shiftElements(l, t.amount, cycleIndex))];
+    });
+  }
+  return layers.map(layer => applyTransform(layer, t, cycleIndex));
+}
+
+// Apply a whole chain to a pattern's layers. Tidal composes right-to-left
+// (the segment nearest the quoted pattern applies first).
+function applyChain(layers, chain, cycleIndex) {
+  if (!chain || !chain.length) return layers;
+  let out = layers;
+  for (let i = chain.length - 1; i >= 0; i--)
+    out = applyTransformLayers(out, chain[i], cycleIndex);
+  return out;
+}
+
+// Splits a scratch-input string like "every 2 rev $ bd sn" into chain +
+// mini-notation (the part after the last '$').
+function splitChainAndPattern(src) {
+  if (!src.includes('$')) return { chain: [], pattern: src };
+  const idx = src.lastIndexOf('$');
+  return { chain: parseChain(src.slice(0, idx)), pattern: src.slice(idx + 1).trim() };
+}
+
+// Flatten tree to (begin,end) events — used for the timeline and debug panel.
+function elementsToEvents(elements, offset, length, cycleIndex = 0) {
   const totalWeight = elements.reduce((s, e) => s + e.weight, 0);
   let cursor = offset;
   const events = [];
-  for (const el of elements) {
-    const elLen = length.mul(new Fraction(el.weight, totalWeight));
-    if (el.type === 'leaf') {
-      events.push({ value: el.value, begin: cursor, end: cursor.add(elLen) });
+  for (const raw of elements) {
+    const elLen = length.mul(new Fraction(raw.weight, totalWeight));
+    const { el: resolved, c } = resolveNode(raw, cycleIndex);
+    if (resolved.type === 'leaf') {
+      const ev = { value: resolved.value, begin: cursor, end: cursor.add(elLen) };
+      if (resolved.prob !== undefined) ev.prob = resolved.prob;
+      events.push(ev);
     } else {
-      events.push(...elementsToEvents(el.children, cursor, elLen));
+      events.push(...elementsToEvents(resolved.children, cursor, elLen, c));
     }
     cursor = cursor.add(elLen);
   }
   return events;
 }
 
-function evalPattern(src, numCycles = 1) {
-  const tokens = tokenise(src);
-  const { elements } = parseTokens(tokens, 0, new Fraction(0), new Fraction(1));
+function segmentsToElements(segments) {
+  const clean = segments
+    .map(s => ({
+      value: s.value,
+      begin: clamp01Frac(s.begin),
+      end: clamp01Frac(s.end),
+      prob: s.prob
+    }))
+    .filter(s => cmpFrac(s.end, s.begin) > 0)
+    .sort((a, b) => cmpFrac(a.begin, b.begin));
+
+  const filled = [];
+  let cursor = new Fraction(0);
+  for (const s of clean) {
+    if (cmpFrac(s.begin, cursor) > 0)
+      filled.push({ value: '~', begin: cursor, end: s.begin });
+    const begin = maxFrac(s.begin, cursor);
+    if (cmpFrac(s.end, begin) > 0) {
+      filled.push({ value: s.value, begin, end: s.end, prob: s.prob });
+      cursor = s.end;
+    }
+  }
+  if (cmpFrac(cursor, new Fraction(1)) < 0)
+    filled.push({ value: '~', begin: cursor, end: new Fraction(1) });
+  if (!filled.length) filled.push({ value: '~', begin: new Fraction(0), end: new Fraction(1) });
+
+  let den = 1, capped = false;
+  for (const s of filled) {
+    den = lcm(den, s.end.sub(s.begin).d);
+    if (den > 768) { den = 768; capped = true; break; }
+  }
+  if (capped) iterApproximated++; // surfaces as "approximated" in the status
+
+  const out = [];
+  for (const s of filled) {
+    const exactW = s.end.sub(s.begin).toFloat() * den;
+    const weight = Math.max(1, Math.round(exactW));
+    if (Math.abs(exactW - weight) > 1e-6) iterApproximated++;
+    const prev = out[out.length - 1];
+    // Only RESTS merge — two adjacent identical notes are two attacks,
+    // fusing them would silently turn repeated notes into one held note.
+    if (prev && prev.type === 'leaf' && prev.value === s.value && prev.prob === s.prob &&
+        (s.value === '~' || s.value === 'r')) {
+      prev.weight += weight;
+    } else {
+      const el = { type: 'leaf', value: s.value, weight };
+      if (s.prob !== undefined) el.prob = s.prob;
+      out.push(el);
+    }
+  }
+  return out;
+}
+
+function sliceElements(elements, start, end, cycleIndex) {
+  const a = fractionFromFloat(start);
+  const b = fractionFromFloat(end);
+  const span = b.sub(a);
+  if (cmpFrac(span, new Fraction(0)) <= 0) return [{ type: 'leaf', value: '~', weight: 1 }];
+  const events = elementsToEvents(elements, new Fraction(0), new Fraction(1), cycleIndex);
+  const segments = [];
+  for (const e of events) {
+    const begin = maxFrac(e.begin, a);
+    const finish = minFrac(e.end, b);
+    if (cmpFrac(finish, begin) <= 0) continue;
+    segments.push({
+      value: e.value,
+      begin: begin.sub(a).div(span),
+      end: finish.sub(a).div(span),
+      prob: e.prob
+    });
+  }
+  return segmentsToElements(segments);
+}
+
+function compressElements(elements, start, end) {
+  const a = Math.max(0, Math.min(1, start));
+  const b = Math.max(0, Math.min(1, end));
+  if (!(b > a)) return elements;
+  const children = [];
+  if (a > 0) children.push({ type: 'leaf', value: '~', weight: a });
+  children.push({ type: 'group', children: elements, weight: b - a });
+  if (b < 1) children.push({ type: 'leaf', value: '~', weight: 1 - b });
+  return children;
+}
+
+function shiftElements(elements, amount, cycleIndex) {
+  const shift = ((amount % 1) + 1) % 1;
+  if (shift === 0) return elements;
+  const events = elementsToEvents(elements, new Fraction(0), new Fraction(1), cycleIndex);
+  const segments = [];
+  for (const e of events) {
+    if (e.value === '~' || e.value === 'r') continue;
+    const begin = e.begin.toFloat() + shift;
+    const end = e.end.toFloat() + shift;
+    const prob = e.prob;
+    if (end <= 1) {
+      segments.push({ value: e.value, begin: fractionFromFloat(begin), end: fractionFromFloat(end), prob });
+    } else {
+      segments.push({ value: e.value, begin: fractionFromFloat(begin % 1), end: new Fraction(1), prob });
+      segments.push({ value: e.value, begin: new Fraction(0), end: fractionFromFloat(end - 1), prob });
+    }
+  }
+  return segmentsToElements(segments);
+}
+
+function pressElements(elements, amount) {
+  const a = Math.max(0, Math.min(0.999, amount));
+  if (a <= 0) return elements;
+  return elements.map(el => {
+    if (el.type === 'leaf') {
+      if (el.value === '~' || el.value === 'r') return el;
+      return { type: 'group', children: [
+        { type: 'leaf', value: '~', weight: a },
+        { ...el, weight: 1 - a }
+      ], weight: el.weight };
+    }
+    if (el.children) return { ...el, children: pressElements(el.children, a) };
+    if (el.inner) return { ...el, inner: pressElements([el.inner], a)[0] };
+    return el;
+  });
+}
+
+function swingElements(elements, amount, slices, cycleIndex) {
+  const n = Math.max(1, Math.round(slices));
+  const x = Math.max(0, Math.min(0.999, amount));
+  if (x <= 0) return elements;
+  const half = 1 / (n * 2);
+  const delay = half * x;
+  const events = elementsToEvents(elements, new Fraction(0), new Fraction(1), cycleIndex);
+  const segments = [];
+  for (const e of events) {
+    const b = e.begin.toFloat();
+    const slicePos = (b * n) % 1;
+    const shifted = slicePos >= 0.5 ? delay : 0;
+    let begin = b + shifted;
+    let end = e.end.toFloat() + shifted;
+    if (begin >= 1) { begin -= 1; end -= 1; }
+    if (end <= 1) {
+      segments.push({ value: e.value, begin: fractionFromFloat(begin), end: fractionFromFloat(end), prob: e.prob });
+    } else {
+      segments.push({ value: e.value, begin: fractionFromFloat(begin), end: new Fraction(1), prob: e.prob });
+      segments.push({ value: e.value, begin: new Fraction(0), end: fractionFromFloat(end - 1), prob: e.prob });
+    }
+  }
+  return segmentsToElements(segments);
+}
+
+function evalPattern(src, numCycles = 1, startCycle = 0) {
+  const { chain, pattern } = splitChainAndPattern(src);
+  const layers = promotePoly(parseTokens(tokenise(pattern), 0).layers);
   const allEvents = [];
-  for (let c = 0; c < numCycles; c++) {
-    const cycleOffset = new Fraction(c);
-    const raw = elementsToEvents(elements, new Fraction(0), new Fraction(1));
-    for (const e of raw) {
-      allEvents.push({
-        value: e.value,
-        begin: e.begin.add(cycleOffset),
-        end: e.end.add(cycleOffset)
-      });
+  for (let c = startCycle; c < startCycle + numCycles; c++) {
+    const offset = new Fraction(c - startCycle);
+    for (const layer of applyChain(layers, chain, c)) {
+      for (const e of elementsToEvents(layer, new Fraction(0), new Fraction(1), c))
+        allEvents.push({ value: e.value, begin: e.begin.add(offset), end: e.end.add(offset) });
     }
   }
   return allEvents;
 }
 
-// ─── 2. Event → MEI duration mapping ─────────────────────────────────────────
-// Given a duration as a Fraction (in cycles), map to closest MEI dur + dots
-
+// ─── 2. Duration mapping ──────────────────────────────────────────────────────
+// MEI duration codes are numeric (1=whole, 2=half, 4=quarter…), NOT word forms.
 const DUR_TABLE = [
-  // [fraction, dur, dots]
-  [new Fraction(1, 1),   'whole',   0],
-  [new Fraction(3, 4),   'half',    1],
-  [new Fraction(1, 2),   'half',    0],
-  [new Fraction(3, 8),   'quarter', 1],
-  [new Fraction(1, 4),   'quarter', 0],
-  [new Fraction(3, 16),  '8',       1],
-  [new Fraction(1, 8),   '8',       0],
-  [new Fraction(3, 32),  '16',      1],
-  [new Fraction(1, 16),  '16',      0],
-  [new Fraction(1, 32),  '32',      0],
+  [new Fraction(1, 1),   '1',  0],
+  [new Fraction(3, 4),   '2',  1],
+  [new Fraction(1, 2),   '2',  0],
+  [new Fraction(3, 8),   '4',  1],
+  [new Fraction(1, 4),   '4',  0],
+  [new Fraction(3, 16),  '8',  1],
+  [new Fraction(1, 8),   '8',  0],
+  [new Fraction(3, 32),  '16', 1],
+  [new Fraction(1, 16),  '16', 0],
+  [new Fraction(3, 64),  '32', 1],
+  [new Fraction(1, 32),  '32', 0],
+  [new Fraction(1, 64),  '64', 0],
 ];
 
-// Map a duration fraction (relative to a 4/4 measure = 1 whole note) to MEI
-function durationToMEI(frac, beatsPerCycle = 4) {
-  // In 4/4, 1 cycle = 4 beats, 1 whole = 1 cycle
-  const normalized = frac; // already relative to one cycle = one whole note
-  let best = DUR_TABLE[0];
-  let bestDiff = Infinity;
+function durationToMEI(frac) {
+  let best = DUR_TABLE[0], bestDiff = Infinity;
   for (const entry of DUR_TABLE) {
-    const diff = Math.abs(entry[0].toFloat() - normalized.toFloat());
+    const diff = Math.abs(entry[0].toFloat() - frac.toFloat());
     if (diff < bestDiff) { bestDiff = diff; best = entry; }
   }
-  return { dur: best[1], dots: best[2] };
+  return { dur: best[1], dots: best[2], exact: bestDiff < 1e-9 };
 }
 
-// Parse a Strudel note name → MEI pname + oct
-// Strudel: c4, d#5, eb3, r (rest), ~ (hold/tie)
-function parseNote(val) {
-  if (val === 'r' || val === '~') return { rest: true, tie: val === '~' };
-  // Match e.g. "c#4", "eb5", "a4", "C4"
-  const m = val.toLowerCase().match(/^([a-g])([#b]?)(\d+)$/);
-  if (!m) return null;
-  const pname = m[1];
-  const acc = m[2] === '#' ? 's' : m[2] === 'b' ? 'f' : '';
-  const oct = parseInt(m[3]);
+// Greedy decomposition of a duration into a sum of standard note values —
+// used to emit tied notes for durations like 5/8 (= 1/2 + 1/8).
+function decomposeDuration(frac) {
+  const parts = [];
+  let rem = frac;
+  for (const [tf, dur, dots] of DUR_TABLE) {
+    while (rem.n > 0 && rem.n * tf.d >= tf.n * rem.d) {
+      parts.push({ dur, dots });
+      rem = rem.sub(tf);
+    }
+    if (rem.n <= 0) break;
+  }
+  return { parts: parts.length ? parts : [{ dur: '4', dots: 0 }], exact: rem.n <= 0 };
+}
+
+// ─── 3. Pitch parsing ─────────────────────────────────────────────────────────
+const MIDI_PITCH_CLASSES = [
+  ['c',''], ['c','s'], ['d',''], ['d','s'], ['e',''], ['f',''],
+  ['f','s'], ['g',''], ['g','s'], ['a',''], ['a','s'], ['b','']
+];
+const PITCH_CLASS_TO_SEMITONE = { c: 0, cs: 1, 'c#': 1, df: 1, db: 1, d: 2, ds: 3, 'd#': 3, ef: 3, eb: 3, e: 4, f: 5, fs: 6, 'f#': 6, gf: 6, gb: 6, g: 7, gs: 8, 'g#': 8, af: 8, ab: 8, a: 9, as: 10, 'a#': 10, bf: 10, bb: 10, b: 11 };
+const CHORD_INTERVALS = {
+  maj: [0, 4, 7], major: [0, 4, 7], min: [0, 3, 7], minor: [0, 3, 7], m: [0, 3, 7],
+  dim: [0, 3, 6], aug: [0, 4, 8], sus2: [0, 2, 7], sus4: [0, 5, 7],
+  '5': [0, 7], '6': [0, 4, 7, 9], min6: [0, 3, 7, 9], m6: [0, 3, 7, 9],
+  '7': [0, 4, 7, 10], dom7: [0, 4, 7, 10], maj7: [0, 4, 7, 11],
+  min7: [0, 3, 7, 10], m7: [0, 3, 7, 10], dim7: [0, 3, 6, 9],
+  m7b5: [0, 3, 6, 10], min7b5: [0, 3, 6, 10],
+  sevenflat9: [0, 4, 7, 10, 13], '7flat9': [0, 4, 7, 10, 13], '7b9': [0, 4, 7, 10, 13],
+  '9': [0, 4, 7, 10, 14], maj9: [0, 4, 7, 11, 14], min9: [0, 3, 7, 10, 14], m9: [0, 3, 7, 10, 14],
+  m9sharp5: [0, 3, 8, 10, 14], min9sharp5: [0, 3, 8, 10, 14], 'm9#5': [0, 3, 8, 10, 14], 'min9#5': [0, 3, 8, 10, 14],
+  add9: [0, 4, 7, 14]
+};
+const SCALE_INTERVALS = {
+  minPent: [0, 3, 5, 7, 10], minorPentatonic: [0, 3, 5, 7, 10],
+  majPent: [0, 2, 4, 7, 9], pentatonic: [0, 2, 4, 7, 9],
+  ritusen: [0, 2, 5, 7, 9], egyptian: [0, 2, 5, 7, 10],
+  kumai: [0, 2, 3, 7, 9], hirajoshi: [0, 2, 3, 7, 8],
+  iwato: [0, 1, 5, 6, 10], chinese: [0, 4, 6, 7, 11],
+  indian: [0, 4, 5, 7, 10], pelog: [0, 1, 3, 7, 8],
+  prometheus: [0, 2, 4, 6, 11], scriabin: [0, 1, 4, 7, 9],
+  gong: [0, 2, 4, 7, 9], shang: [0, 2, 5, 7, 10],
+  jiao: [0, 3, 5, 8, 10], zhi: [0, 2, 5, 7, 9], yu: [0, 3, 5, 7, 10],
+  whole: [0, 2, 4, 6, 8, 10], wholetone: [0, 2, 4, 6, 8, 10], wholeTone: [0, 2, 4, 6, 8, 10],
+  augmented: [0, 3, 4, 7, 8, 11], augmented2: [0, 1, 4, 5, 8, 9],
+  hexMajor7: [0, 2, 4, 7, 9, 11], hexDorian: [0, 2, 3, 5, 7, 10],
+  hexPhrygian: [0, 1, 3, 5, 8, 10], hexSus: [0, 2, 5, 7, 9, 10],
+  hexMajor6: [0, 2, 4, 5, 7, 9], hexAeolian: [0, 3, 5, 7, 8, 10],
+  major: [0, 2, 4, 5, 7, 9, 11], ionian: [0, 2, 4, 5, 7, 9, 11],
+  dorian: [0, 2, 3, 5, 7, 9, 10], phrygian: [0, 1, 3, 5, 7, 8, 10],
+  lydian: [0, 2, 4, 6, 7, 9, 11], mixolydian: [0, 2, 4, 5, 7, 9, 10],
+  aeolian: [0, 2, 3, 5, 7, 8, 10], minor: [0, 2, 3, 5, 7, 8, 10],
+  locrian: [0, 1, 3, 5, 6, 8, 10],
+  harmonicMinor: [0, 2, 3, 5, 7, 8, 11], harmonicMajor: [0, 2, 4, 5, 7, 8, 11],
+  melodicMinor: [0, 2, 3, 5, 7, 9, 11], melodicMinorDesc: [0, 2, 3, 5, 7, 8, 10],
+  melodicMajor: [0, 2, 4, 5, 7, 8, 10], bartok: [0, 2, 4, 5, 7, 8, 10],
+  hindu: [0, 2, 4, 5, 7, 8, 10], todi: [0, 1, 3, 6, 7, 8, 11],
+  purvi: [0, 1, 4, 6, 7, 8, 11], marva: [0, 1, 4, 6, 7, 9, 11],
+  bhairav: [0, 1, 4, 5, 7, 8, 11], ahirbhairav: [0, 1, 4, 5, 7, 9, 10],
+  superLocrian: [0, 1, 3, 4, 6, 8, 10], romanianMinor: [0, 2, 3, 6, 7, 9, 10],
+  hungarianMinor: [0, 2, 3, 6, 7, 8, 11], neapolitanMinor: [0, 1, 3, 5, 7, 8, 11],
+  enigmatic: [0, 1, 4, 6, 8, 10, 11], spanish: [0, 1, 4, 5, 7, 8, 10],
+  leadingWhole: [0, 2, 4, 6, 8, 10, 11], lydianMinor: [0, 2, 4, 6, 7, 8, 10],
+  neapolitanMajor: [0, 1, 3, 5, 7, 9, 11], locrianMajor: [0, 2, 4, 5, 6, 8, 10],
+  diminished: [0, 1, 3, 4, 6, 7, 9, 10], octatonic: [0, 1, 3, 4, 6, 7, 9, 10],
+  diminished2: [0, 2, 3, 5, 6, 8, 9, 11], octatonic2: [0, 2, 3, 5, 6, 8, 9, 11],
+  messiaen1: [0, 2, 4, 6, 8, 10], messiaen2: [0, 1, 3, 4, 6, 7, 9, 10],
+  messiaen3: [0, 2, 3, 4, 6, 7, 8, 10, 11],
+  messiaen4: [0, 1, 2, 5, 6, 7, 8, 11], messiaen5: [0, 1, 5, 6, 7, 11],
+  messiaen6: [0, 2, 4, 5, 6, 8, 10, 11],
+  messiaen7: [0, 1, 2, 3, 5, 6, 7, 8, 9, 11],
+  chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  bayati: [0, 1.5, 3, 5, 7, 8, 10], hijaz: [0, 1, 4, 5, 7, 8.5, 10],
+  sikah: [0, 1.5, 3.5, 5.5, 7, 8.5, 10.5], rast: [0, 2, 3.5, 5, 7, 9, 10.5],
+  saba: [0, 1.5, 3, 4, 6, 8, 10], iraq: [0, 1.5, 3.5, 5, 6.5, 8.5, 10.5]
+};
+
+function midiNumberToPitchInfo(number) {
+  const rounded = Math.round(number);
+  const idx = ((rounded % 12) + 12) % 12;
+  const [pname, acc] = MIDI_PITCH_CLASSES[idx];
+  const oct = Math.floor(rounded / 12) - 1;
   return { pname, acc, oct, rest: false };
 }
 
-// ─── 3. Events → MEI XML ──────────────────────────────────────────────────────
-function eventsToMEI(events, { meter = '4/4', clef = 'treble', beatsPerCycle = 4 } = {}) {
-  const [beatCount, beatUnit] = meter.split('/').map(Number);
-  const cycleLength = beatCount / beatUnit; // in whole notes
+function pitchNameToMidi(name, defaultOct = 5) {
+  const m = String(name).toLowerCase().match(/^([a-g])(s|f|#|b)?(\d+)?$/);
+  if (!m) return null;
+  const pc = PITCH_CLASS_TO_SEMITONE[m[1] + (m[2] || '')];
+  if (pc === undefined) return null;
+  const oct = m[3] ? parseInt(m[3]) : defaultOct;
+  // Tidal's c5 is middle C, so its text octave maps one lower than MIDI's
+  // scientific-octave formula.
+  return oct * 12 + pc;
+}
 
-  // Group events into measures
-  const measureDur = cycleLength; // one cycle per measure here for simplicity
-  // Actually: let's group by beatCount quarter notes per measure
-  // We treat 1 cycle = beatCount beats = 1 measure in 4/4
+function parseChord(val) {
+  const parts = String(val).toLowerCase().split("'");
+  if (parts.length < 2) return null;
+  const rootMidi = pitchNameToMidi(parts[0] || 'c', 5);
+  if (rootMidi === null) return null;
+  const quality = parts[1] || 'maj';
+  let intervals = CHORD_INTERVALS[quality] || null;
+  if (!intervals) return null;
+  intervals = intervals.slice();
+  let open = false, inversion = 0, drop = 0, toneCount = null;
+  for (const mod of parts.slice(2)) {
+    if (mod === 'o') open = true;
+    else if (/^i\d+$/.test(mod)) inversion = parseInt(mod.slice(1));
+    else if (/^d\d+$/.test(mod)) drop = parseInt(mod.slice(1));
+    else if (/^\d+$/.test(mod)) toneCount = parseInt(mod);
+  }
+  if (toneCount && toneCount > intervals.length) {
+    const base = intervals.slice();
+    for (let i = intervals.length; i < toneCount; i++)
+      intervals.push(base[i % base.length] + 12 * Math.floor(i / base.length));
+  } else if (toneCount && toneCount > 0 && toneCount < intervals.length) {
+    intervals = intervals.slice(0, toneCount);
+  }
+  let midis = intervals.map(i => rootMidi + i);
+  for (let i = 0; i < inversion; i++) midis.push(midis.shift() + 12);
+  if (open) midis = midis.map((m, i) => (i === 0 || i === 2) ? m - 12 : m).sort((a, b) => a - b);
+  if (drop > 0 && drop <= midis.length) {
+    const idx = midis.length - drop;
+    midis[idx] -= 12;
+    midis.sort((a, b) => a - b);
+  }
+  return { chord: midis.map(midiNumberToPitchInfo), rest: false };
+}
 
-  // Sort events
-  events = [...events].sort((a, b) => a.begin.toFloat() - b.begin.toFloat());
+function degreeToMidi(degree, scaleName = 'major', root = 'c5') {
+  const scale = SCALE_INTERVALS[scaleName] || SCALE_INTERVALS[scaleName.replace(/[-_]/g, '')] || SCALE_INTERVALS.major;
+  const rootMidi = pitchNameToMidi(root, 5) ?? 60;
+  const d = Math.round(Number(degree));
+  const len = scale.length;
+  const oct = Math.floor(d / len);
+  const idx = ((d % len) + len) % len;
+  return rootMidi + scale[idx] + 12 * oct;
+}
 
-  // Assign to measures (1 cycle = 1 measure)
-  const measuresMap = new Map();
-  for (const ev of events) {
-    const measureIdx = Math.floor(ev.begin.toFloat());
-    if (!measuresMap.has(measureIdx)) measuresMap.set(measureIdx, []);
-    measuresMap.get(measureIdx).push({
-      ...ev,
-      localBegin: new Fraction(
-        ev.begin.n - measureIdx * ev.begin.d,
-        ev.begin.d
-      ),
-      dur: new Fraction(ev.end.n - ev.begin.n, ev.end.d > 0 ? ev.end.d : 1)
-        // simpler:
-        // dur = end - begin
-    });
+function pitchInfoToTidalName(info) {
+  const acc = info.acc === 's' ? '#' : info.acc === 'f' ? 'b' : '';
+  return `${info.pname}${acc}${info.oct + 1}`;
+}
+
+function pitchInfoToMidiNumber(info) {
+  if (!info || info.rest || info.chord) return null;
+  const pc = PITCH_CLASS_TO_SEMITONE[info.pname + (info.acc === 's' ? '#' : info.acc === 'f' ? 'b' : '')];
+  return pc === undefined ? null : (info.oct + 1) * 12 + pc;
+}
+
+function scaleValues(elements, scaleName, root) {
+  return elements.map(el => {
+    if (el.type === 'leaf' && /^-?\d+(\.\d+)?$/.test(el.value))
+      return { ...el, value: pitchInfoToTidalName(midiNumberToPitchInfo(degreeToMidi(el.value, scaleName, root))) };
+    if (el.children) return { ...el, children: scaleValues(el.children, scaleName, root) };
+    if (el.alternatives) return { ...el, alternatives: scaleValues(el.alternatives, scaleName, root) };
+    if (el.inner) return { ...el, inner: scaleValues([el.inner], scaleName, root)[0] };
+    return el;
+  });
+}
+
+function parseNote(val, pitchInput = 'name') {
+  if (val === 'r' || val === '~') return { rest: true };
+  if (pitchInput === 'midi' && /^-?\d+(\.\d+)?$/.test(val))
+    return midiNumberToPitchInfo(Number(val));
+  if (pitchInput === 'tidal-note' && /^-?\d+(\.\d+)?$/.test(val))
+    return midiNumberToPitchInfo(Number(val) + 60);
+  if (val.includes('+')) {
+    const members = [];
+    for (const part of val.split('+')) {
+      const info = parseNote(part, pitchInput);
+      if (!info || info.rest) continue;
+      if (info.chord) members.push(...info.chord);
+      else members.push(info);
+    }
+    return members.length ? { chord: members, rest: false } : null;
+  }
+  const chord = parseChord(val);
+  if (chord) return chord;
+  // Tidal note-numbers: note 0 == c5 (middle C, MIDI 60); negatives and
+  // decimals allowed (decimals round to the nearest semitone on a staff).
+  if (/^-?\d+(\.\d+)?$/.test(val))
+    return midiNumberToPitchInfo(Math.round(Number(val)) + 60);
+  // Tidal accidentals are letters: s = sharp, f = flat (cs5, ef5); # and b
+  // accepted as aliases. Octave optional — Tidal's default octave is 5.
+  const m = val.toLowerCase().match(/^([a-g])(s|f|#|b)?(\d+)?$/);
+  if (!m) return null;
+  const acc = (m[2] === 's' || m[2] === '#') ? 's'
+            : (m[2] === 'f' || m[2] === 'b') ? 'f' : '';
+  const typedOct = m[3] !== undefined ? parseInt(m[3]) : 5;
+  // Tidal's "c5" is middle C = MEI/scientific octave 4, so the staff octave
+  // is the typed octave minus 1 — the note is drawn where it actually sounds.
+  return { pname: m[1], acc, oct: typedOct - 1, rest: false };
+}
+
+function clefMiddlePitch(clef) {
+  return clef === 'treble' ? { pname: 'b', oct: 4 } : { pname: 'd', oct: 3 };
+}
+
+// ─── Drum-kit staff positions ────────────────────────────────────────────────
+// Standard drum notation: each instrument owns a vertical position on the
+// percussion staff; cymbals/hats use x-shaped noteheads. Known Tidal sample
+// names map to their conventional spots; unknown names get free positions in
+// first-seen order.
+const DRUM_MAP = {
+  bd: { pname: 'f', oct: 4, head: null }, // kick — low space
+  lt: { pname: 'a', oct: 4, head: null }, // low tom
+  mt: { pname: 'b', oct: 4, head: null }, // mid tom — middle line
+  sn: { pname: 'c', oct: 5, head: null }, // snare — 3rd space
+  cp: { pname: 'c', oct: 5, head: 'x' },  // clap — snare spot, x head
+  ht: { pname: 'd', oct: 5, head: null }, // high tom
+  rd: { pname: 'e', oct: 5, head: 'x' },  // ride
+  hh: { pname: 'g', oct: 5, head: 'x' },  // closed hat — above top line
+  oh: { pname: 'a', oct: 5, head: 'x' },  // open hat
+  cy: { pname: 'b', oct: 5, head: 'x' },  // cymbal
+  cr: { pname: 'b', oct: 5, head: 'x' },  // crash
+};
+const DRUM_FALLBACK_POOL = [
+  { pname: 'e', oct: 4, head: null }, { pname: 'g', oct: 4, head: null },
+  { pname: 'b', oct: 4, head: null }, { pname: 'd', oct: 5, head: null },
+  { pname: 'f', oct: 5, head: null }, { pname: 'a', oct: 4, head: null },
+  { pname: 'c', oct: 5, head: null }, { pname: 'e', oct: 5, head: null },
+];
+
+// Collect every distinct non-rest leaf value in a tree, including all
+// alternation branches and slow/cycled inners (the map must be stable
+// across cycles, so every value that could ever appear gets a spot).
+function collectLeafValues(elements, out) {
+  for (const el of elements) {
+    if (el.type === 'leaf') {
+      if (el.value !== '~' && el.value !== 'r') out.add(el.value);
+    } else if (el.type === 'alt') {
+      collectLeafValues(el.alternatives, out);
+    } else if (el.children) {
+      collectLeafValues(el.children, out);
+    } else if (el.inner) {
+      collectLeafValues([el.inner], out);
+    }
+  }
+}
+
+// pitch-height rank for sorting the legend low → high
+function pitchRank(p) {
+  return p.oct * 7 + 'cdefgab'.indexOf(p.pname);
+}
+
+function buildDrumMap(values) {
+  const map = new Map();
+  const usedRanks = new Set();
+  for (const v of values) {
+    // bd:3 (sample index) belongs to the bd instrument family — same spot
+    const known = DRUM_MAP[v] || DRUM_MAP[v.split(':')[0]];
+    if (known) { map.set(v, known); usedRanks.add(pitchRank(known)); }
+  }
+  let poolIdx = 0;
+  for (const v of values) {
+    if (map.has(v)) continue;
+    while (poolIdx < DRUM_FALLBACK_POOL.length && usedRanks.has(pitchRank(DRUM_FALLBACK_POOL[poolIdx]))) poolIdx++;
+    const spot = DRUM_FALLBACK_POOL[poolIdx] || { pname: 'b', oct: 4, head: null };
+    map.set(v, spot);
+    usedRanks.add(pitchRank(spot));
+    poolIdx++;
+  }
+  return map;
+}
+
+// ─── 4. Pattern tree → MEI XML ───────────────────────────────────────────────
+let noteIdSeq = 1;
+
+// Orbit-bound staff notes of the current render, with their absolute cycle
+// position and length — so a real Tidal event arriving at that moment can
+// flash the notehead (and, for a degraded `?` note, settle it from grey to
+// black in place). Rebuilt on every patternsToMEI call.
+let liveNotes = [];
+const NOTE_HIGHLIGHT_COLOR = '#ff0000';
+
+// Returns an array of MEI XML strings (multiple = tied notes / split rests),
+// or null if the token can't be rendered in this mode. prob < 1 (degrade `?`)
+// renders grey so probabilistic notes stay visible but visually distinct.
+function noteOrRestXML(value, writtenDur, mode, fixedPitch, stats, pitchInput, prob = 1, meta = null) {
+  stats.total++;
+
+  let noteInfo;
+  if (mode === 'rhythm') {
+    const isRest = value === 'r' || value === '~';
+    // fixedPitch is a function (value → drum-kit position) when the pattern
+    // has multiple distinct samples, or a plain single position otherwise.
+    const spot = typeof fixedPitch === 'function' ? fixedPitch(value) : fixedPitch;
+    noteInfo = isRest
+      ? { rest: true }
+      : { rest: false, pname: spot.pname, oct: spot.oct, acc: '', head: spot.head || null };
+  } else {
+    noteInfo = parseNote(value, pitchInput);
+    if (!noteInfo) return null;
   }
 
-  // Recompute dur properly
-  const measures = [];
-  for (const [mIdx, evs] of [...measuresMap.entries()].sort((a, b) => a[0] - b[0])) {
-    const mEvs = evs.map(ev => {
-      const dur = new Fraction(ev.end.n * ev.begin.d - ev.begin.n * ev.end.d,
-                               ev.begin.d * ev.end.d);
-      return { ...ev, dur };
-    });
-    measures.push({ index: mIdx, events: mEvs });
+  const { parts, exact } = decomposeDuration(writtenDur);
+  const useParts = exact ? parts : [durationToMEI(writtenDur)];
+
+  stats.rendered++;
+  if (!exact) stats.approximated++;
+  if (prob < 1 && !noteInfo.rest) stats.probabilistic++;
+
+  // Grey scaled by probability: likely notes (?0.9) darker, unlikely (?0.1)
+  // lighter — the performer reads the odds straight off the page.
+  let colorAttr = '';
+  if (prob < 1 && !noteInfo.rest) {
+    const grey = Math.round(0xcc - prob * 0x66);
+    const hex = grey.toString(16).padStart(2, '0');
+    colorAttr = ` color="#${hex}${hex}${hex}"`;
   }
 
-  const clefShape = clef === 'treble' ? 'G' : 'F';
-  const clefLine  = clef === 'treble' ? '2' : '4';
+  const partIds = [];
+  const xml = useParts.map((part, i) => {
+    const id = `n${noteIdSeq++}`;
+    const dotsAttr = part.dots ? ` dots="${part.dots}"` : '';
 
-  const noteEls = [];
-  let noteId = 1;
-
-  for (const meas of measures) {
-    const layerNotes = [];
-    for (const ev of meas.events) {
-      const noteInfo = parseNote(ev.value);
-      if (!noteInfo) continue;
-
-      const { dur, dots } = durationToMEI(ev.dur);
-      const id = `n${noteId++}`;
-
-      if (noteInfo.rest) {
-        layerNotes.push(`<rest xml:id="${id}" dur="${dur}"${dots ? ` dots="${dots}"` : ''}/>`);
-      } else {
-        const accAttr = noteInfo.acc ? ` accid="${noteInfo.acc}"` : '';
-        layerNotes.push(
-          `<note xml:id="${id}" pname="${noteInfo.pname}" oct="${noteInfo.oct}" dur="${dur}"${dots ? ` dots="${dots}"` : ''}${accAttr}/>`
-        );
-      }
+    if (noteInfo.rest) {
+      partIds.push(id);
+      return `<rest xml:id="${id}" dur="${part.dur}"${dotsAttr}/>`;
     }
 
-    // Fill rest of measure if needed
-    noteEls.push(`
-      <measure n="${meas.index + 1}" right="${meas.index === measures.length - 1 ? 'end' : 'single'}">
-        <staff n="1">
-          <layer n="1">
-            ${layerNotes.join('\n            ')}
-          </layer>
-        </staff>
-      </measure>`);
+    let tieAttr = '';
+    if (useParts.length > 1) {
+      if (i === 0)                      tieAttr = ' tie="i"';
+      else if (i < useParts.length - 1) tieAttr = ' tie="m"';
+      else                              tieAttr = ' tie="t"';
+    }
+
+    if (noteInfo.chord) {
+      const noteXml = noteInfo.chord.map(p => {
+        const nid = `n${noteIdSeq++}`;
+        partIds.push(nid);
+        const accAttr = p.acc ? ` accid="${p.acc}"` : '';
+        return `<note xml:id="${nid}" pname="${p.pname}" oct="${p.oct}"${accAttr}/>`;
+      }).join('');
+      return `<chord xml:id="${id}" dur="${part.dur}"${dotsAttr}${tieAttr}${colorAttr}>${noteXml}</chord>`;
+    }
+
+    partIds.push(id);
+    const accAttr = noteInfo.acc ? ` accid="${noteInfo.acc}"` : '';
+    const headAttr = noteInfo.head ? ` head.shape="${noteInfo.head}"` : '';
+    return `<note xml:id="${id}" pname="${noteInfo.pname}" oct="${noteInfo.oct}" dur="${part.dur}"${dotsAttr}${accAttr}${tieAttr}${colorAttr}${headAttr}/>`;
+  });
+
+  // Register every orbit-bound note (and rest) for live resolution. Notes
+  // flash when the real Tidal event for this exact moment arrives (and, if
+  // degraded, settle from grey to black in place). Rests never get a real
+  // event — Tidal emits nothing for silence — so they're instead resolved
+  // by the clock itself, in resolveRests.
+  if (meta && meta.orbit !== null && meta.orbit !== undefined) {
+    liveNotes.push({ ids: partIds, orbit: meta.orbit, begin: meta.begin, dur: meta.dur || 0, prob, rest: noteInfo.rest, done: false });
   }
+
+  return xml;
+}
+
+// Structural tuplet detection, generalized to weighted groups: a group whose
+// total weight W isn't a power of 2 needs a tuplet bracket against the
+// nearest lower power of two — regardless of whether siblings are equal.
+// e.g. "c4@3 [x] <y> z/2" divides into 3+1+1+1 = 6 parts → a 3:2 tuplet in
+// which c4 spans 3 units (dotted half) and the rest 1 unit each. This is
+// what keeps `b4*4` (1/4 step) visually 4× faster than `b5!3` (full steps)
+// inside such a group instead of both snapping to the same binary value.
+function buildMEIItems(elements, length, scale, mode, fixedPitch, stats, cycleIndex, pitchInput, offset = new Fraction(0), orbit = null) {
+  const totalWeight = elements.reduce((s, e) => s + e.weight, 0);
+  const n = elements.length;
+  const allIntWeights = elements.every(e => Number.isInteger(e.weight) && e.weight > 0);
+  const isTuplet = n > 1 && allIntWeights && !isPow2(totalWeight);
+  let num = totalWeight, numbase = isTuplet ? lowerPow2(totalWeight) : totalWeight;
+  if (isTuplet) {
+    const g = gcd(num, numbase);
+    num /= g; numbase /= g; // 6:4 displays as 3:2; scale ratio is unchanged
+  }
+  const childScale = isTuplet ? scale.mul(new Fraction(num, numbase)) : scale;
+
+  const items = [];
+  let cursor = offset; // absolute position (in cycles) — for live note resolution
+  for (const raw of elements) {
+    const elLen = length.mul(new Fraction(raw.weight, totalWeight));
+    const { el: resolved, c } = resolveNode(raw, cycleIndex);
+    if (resolved.type === 'leaf') {
+      const prob = resolved.prob !== undefined ? resolved.prob : 1;
+      const noteLen = elLen.mul(childScale);
+      const parts = noteOrRestXML(resolved.value, noteLen, mode, fixedPitch, stats, pitchInput, prob,
+        { orbit, begin: cursor.toFloat(), dur: noteLen.toFloat() });
+      if (parts) items.push(...parts);
+    } else {
+      items.push(...buildMEIItems(resolved.children, elLen, childScale, mode, fixedPitch, stats, c, pitchInput, cursor, orbit));
+    }
+    cursor = cursor.add(elLen);
+  }
+
+  if (isTuplet && items.length)
+    return [`<tuplet num="${num}" numbase="${numbase}">\n${items.join('\n')}\n</tuplet>`];
+  return items;
+}
+
+// ─── Played-staff quantizer ──────────────────────────────────────────────────
+// Turns one cycle of real OSC events (flat float timings) into a weighted
+// element list the notation engine can render exactly. Grid denominators
+// are tried smallest-first; binary and triplet grids notate exactly (the
+// weighted-tuplet machinery handles non-power-of-2 totals), anything that
+// misses every grid falls back to 48 ticks and is counted as approximated.
+// Simple grids first — a coarse binary grid must not "absorb" triplet
+// timings before the 3/6/12 grids get their chance (tolerance 1/128).
+const GRID_CANDIDATES = [4, 8, 3, 16, 6, 12, 5, 32, 24, 10, 7, 48, 20, 14, 9];
+let playedApproximated = 0;
+
+function eventsToElements(events) {
+  if (!events.length) return [{ type: 'leaf', value: '~', weight: 1 }];
+  const evs = [...events].sort((a, b) => a.begin - b.begin);
+
+  let D = null;
+  for (const d of GRID_CANDIDATES) {
+    if (evs.every(e => Math.abs(e.begin - Math.round(e.begin * d) / d) < 1 / 128)) { D = d; break; }
+  }
+  if (D === null) { D = 48; playedApproximated++; }
+
+  const slots = [];
+  for (let i = 0; i < evs.length; i++) {
+    let start = Math.round(evs[i].begin * D);
+    let end = Math.round((evs[i].begin + evs[i].dur) * D);
+    const nextStart = i + 1 < evs.length ? Math.round(evs[i + 1].begin * D) : D;
+    end = Math.min(Math.max(end, start + 1), Math.max(nextStart, start + 1), D);
+    if (start >= D) continue;
+    if (slots.length && start < slots[slots.length - 1].end) start = slots[slots.length - 1].end;
+    if (start >= end) continue; // simultaneous event at same tick: keep first
+    slots.push({ value: evs[i].value, start, end });
+  }
+
+  const elements = [];
+  let cursor = 0;
+  for (const s of slots) {
+    if (s.start > cursor) elements.push({ type: 'leaf', value: '~', weight: s.start - cursor });
+    elements.push({ type: 'leaf', value: s.value, weight: s.end - s.start });
+    cursor = s.end;
+  }
+  if (cursor < D) elements.push({ type: 'leaf', value: '~', weight: D - cursor });
+  return elements;
+}
+
+// Multiple simultaneous patterns → one <staff> each. `startCycle` picks
+// which absolute cycle indices resolve alternation/slow — this is what
+// makes the notes change as the playback clock advances.
+function patternsToMEI(patterns, numCycles, { clef = 'treble', mode = 'pitch', pitchInput = 'name', startCycle = 0 } = {}) {
+  noteIdSeq = 1;
+  liveNotes = [];
+  iterApproximated = 0;
+  playedApproximated = 0;
+  const parsed = patterns.map(p => {
+    const om = (p.label || '').match(/^d(\d+)$/);
+    // Prebuilt per-cycle layers (played-staff mode) bypass the text parser.
+    if (p.layersByCycle) {
+      return { label: p.label, layersByCycle: p.layersByCycle, chain: [], orbit: om ? parseInt(om[1]) - 1 : null };
+    }
+    // A '$' in the source means a function chain precedes the mini-notation
+    // (typed directly); bridge-fed lines carry their chain in p.chain.
+    const { chain: srcChain, pattern } = splitChainAndPattern(p.src);
+    const layers = promotePoly(parseTokens(tokenise(pattern), 0).layers);
+    return {
+      label: p.label,
+      baseLayers: layers,
+      chain: [...(p.chain || []), ...srcChain],
+      orbit: om ? parseInt(om[1]) - 1 : null
+    };
+  });
+
+  const isRhythm = mode === 'rhythm';
+
+  // Rhythm mode: one distinct sample keeps the clean single-line staff;
+  // multiple samples get real drum-kit notation (5-line percussion staff,
+  // one position per instrument, x-heads for hats/cymbals).
+  let drumMap = null;
+  if (isRhythm) {
+    const values = new Set();
+    for (const p of parsed) {
+      if (p.layersByCycle) {
+        for (let c = startCycle; c < startCycle + numCycles; c++)
+          for (const layer of p.layersByCycle(c)) collectLeafValues(layer, values);
+      } else {
+        for (const layer of p.baseLayers) collectLeafValues(layer, values);
+      }
+    }
+    if (values.size > 1) drumMap = buildDrumMap(values);
+  }
+  const isDrumKit = drumMap !== null;
+  playedApproximated = 0; // drum-map pre-pass may have walked the same events
+
+  const staffLines = isRhythm ? (isDrumKit ? '5' : '1') : '5';
+  const clefShape  = isRhythm ? 'perc' : (clef === 'treble' ? 'G' : 'F');
+  const clefLine   = isRhythm ? (isDrumKit ? '3' : '1') : (clef === 'treble' ? '2' : '4');
+  const singleSpot = { pname: 'b', oct: 4, head: null };
+  const fixedPitch = isRhythm
+    ? (isDrumKit ? (v => drumMap.get(v) || singleSpot) : singleSpot)
+    : clefMiddlePitch(clef);
+  const stats = { total: 0, rendered: 0, approximated: 0, probabilistic: 0 };
+  if (isDrumKit) {
+    stats.legend = [...drumMap.entries()]
+      .sort((a, b) => pitchRank(a[1]) - pitchRank(b[1]))
+      .map(([v, p]) => `${v}${p.head === 'x' ? '×' : ''}`)
+      .join(' < ');
+  }
+
+  const measureEls = [];
+  for (let c = startCycle; c < startCycle + numCycles; c++) {
+    const measureN = c - startCycle + 1;
+    const staffEls = parsed.map((p, idx) => {
+      const cycleLayers = p.layersByCycle ? p.layersByCycle(c) : applyChain(p.baseLayers, p.chain, c);
+      const layerEls = cycleLayers.map((layerElements, li) => {
+        const items = buildMEIItems(layerElements, new Fraction(1), new Fraction(1), mode, fixedPitch, stats, c, pitchInput, new Fraction(c), p.orbit);
+        return `\n          <layer n="${li + 1}">\n            ${items.join('\n            ')}\n          </layer>`;
+      });
+      return `\n        <staff n="${idx + 1}">${layerEls.join('')}\n        </staff>`;
+    });
+    measureEls.push(`\n      <measure n="${measureN}" right="${measureN === numCycles ? 'end' : 'single'}">${staffEls.join('')}\n      </measure>`);
+  }
+
+  const staffDefs = parsed.map((p, idx) =>
+    `<staffDef n="${idx + 1}" lines="${staffLines}" clef.shape="${clefShape}" clef.line="${clefLine}">${p.label ? `<label>${p.label}</label>` : ''}</staffDef>`
+  ).join('\n              ');
 
   const mei = `<?xml version="1.0" encoding="UTF-8"?>
 <mei xmlns="http://www.music-encoding.org/ns/mei" meiversion="4.0">
   <meiHead><fileDesc><titleStmt><title/></titleStmt><pubStmt/></fileDesc></meiHead>
-  <music>
-    <body>
-      <mdiv>
-        <score>
-          <scoreDef meter.count="${beatCount}" meter.unit="${beatUnit}" key.sig="0">
-            <staffGrp>
-              <staffDef n="1" lines="5" clef.shape="${clefShape}" clef.line="${clefLine}"/>
-            </staffGrp>
-          </scoreDef>
-          <section>
-          ${noteEls.join('')}
-          </section>
-        </score>
-      </mdiv>
-    </body>
-  </music>
+  <music><body><mdiv><score>
+    <scoreDef key.sig="0">
+      <staffGrp>
+        ${staffDefs}
+      </staffGrp>
+    </scoreDef>
+    <section>${measureEls.join('')}
+    </section>
+  </score></mdiv></body></music>
 </mei>`;
 
-  return mei;
+  stats.approximated += iterApproximated + playedApproximated;
+  return { mei, stats };
 }
 
-// ─── 4. UI & Verovio rendering ───────────────────────────────────────────────
+function patternToMEI(src, numCycles, opts = {}) {
+  return patternsToMEI([{ label: null, src }], numCycles, opts);
+}
+
+// Shared by the timeline and graphic fallback: a pattern's layers for one
+// specific cycle, with its function chain applied.
+function patternLayersForCycle(p, cycleIndex) {
+  if (p.layersByCycle) return p.layersByCycle(cycleIndex);
+  const { chain: srcChain, pattern } = splitChainAndPattern(p.src);
+  const layers = promotePoly(parseTokens(tokenise(pattern), 0).layers);
+  return applyChain(layers, [...(p.chain || []), ...srcChain], cycleIndex);
+}
+
+// ─── 5. Verovio rendering ─────────────────────────────────────────────────────
 let vrvToolkit = null;
 
 async function initVerovio() {
   const statusEl = document.getElementById('status');
+  const pillText = document.getElementById('verovioStatus');
+  const pillDot  = document.getElementById('verovioDot');
   try {
-    await new Promise(resolve => { Module.onRuntimeInitialized = resolve; });
+    // Wait for the WASM runtime, but don't rely only on the callback: with
+    // the locally-served engine, initialization can finish BEFORE this code
+    // runs, and onRuntimeInitialized would then never fire. Poll calledRun
+    // as a fallback so the race can't be lost.
+    await new Promise(resolve => {
+      Module.onRuntimeInitialized = resolve;
+      const iv = setInterval(() => {
+        if (Module.calledRun) { clearInterval(iv); resolve(); }
+      }, 50);
+    });
     vrvToolkit = new verovio.toolkit();
-    statusEl.textContent = 'Verovio ready — enter a pattern and press Convert';
-    statusEl.className = 'status ok';
+    pillText.textContent = 'Verovio ready';
+    pillDot.className = 'status-dot ok';
+    statusEl.textContent = 'Ready — flag a live line or press Render';
+    statusEl.className = 'render-status ok';
     document.getElementById('convertBtn').disabled = false;
   } catch (e) {
+    pillText.textContent = 'Verovio failed';
+    pillDot.className = 'status-dot err';
     statusEl.textContent = 'Verovio failed to load: ' + e.message;
-    statusEl.className = 'status err';
+    statusEl.className = 'render-status err';
     console.error(e);
   }
 }
 
-function renderPattern() {
-  const patInput = document.getElementById('patInput').value.trim();
-  const cycles   = parseInt(document.getElementById('cyclesOpt').value);
-  const meter    = document.getElementById('meterOpt').value;
-  const clef     = document.getElementById('clefOpt').value;
-  const statusEl = document.getElementById('status');
+function approximatedSuffix(stats) {
+  const parts = [];
+  if (stats.approximated  > 0) parts.push(`${stats.approximated} duration${stats.approximated   === 1 ? '' : 's'} approximated`);
+  if (stats.probabilistic > 0) parts.push(`${stats.probabilistic} probabilistic event${stats.probabilistic === 1 ? '' : 's'}`);
+  if (stats.legend) parts.push(`staff low→high: ${stats.legend}`);
+  return parts.length ? ' · ' + parts.join(' · ') : '';
+}
 
-  if (!vrvToolkit) {
-    statusEl.textContent = 'Verovio not yet loaded…'; statusEl.className = 'status info'; return;
+// ── Clock model ──────────────────────────────────────────────────────────────
+// Two clock sources: Tidal's real OSC clock (via the bridge, whenever a live
+// session is playing) and the internal Play timer. The remote clock always
+// wins while fresh (<3s old) — that's what keeps the score in true sync with
+// what the audience hears, instead of a simulated tempo.
+const remoteClock = { cycle: 0, cps: 0, at: 0 };
+const liveEvents  = { byCycle: new Map(), lastAt: 0 };
+
+function clockIsLive() { return remoteClock.at > 0 && performance.now() - remoteClock.at < 3000; }
+
+function currentCycleFloat() {
+  if (clockIsLive())
+    return remoteClock.cycle + (performance.now() - remoteClock.at) / 1000 * remoteClock.cps;
+  if (playback.playing)
+    return playback.cycleIndex + Math.min(1, (Date.now() - playback.currentCycleStart) / getCycleMs());
+  return playback.cycleIndex;
+}
+
+function flashPulse() {
+  const p = document.getElementById('cyclePulse');
+  p.classList.remove('flash');
+  void p.offsetWidth; // restart the CSS animation
+  p.classList.add('flash');
+}
+
+// One always-running animation loop drives: the cycle pulse ring, the staff
+// playhead, the graphic-score playhead, cycle advancement when following
+// Tidal's clock, and the clock-source display.
+let wasClockLive = false;
+
+function masterLoop() {
+  const cf = currentCycleFloat();
+  const live = clockIsLive();
+  const numCycles = parseInt(document.getElementById('cyclesOpt').value);
+
+  // Live→internal transition (Tidal stopped): re-render once so the graphic
+  // falls back from "what played" to the typed patterns view. Play/Stop only
+  // drive the internal clock, so while Tidal's clock is live they're greyed
+  // out instead of silently doing nothing.
+  if (wasClockLive !== live) {
+    wasClockLive = live;
+    const playBtn = document.getElementById('playBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    if (live) {
+      playBtn.disabled = true;
+      stopBtn.disabled = true;
+      playBtn.title = stopBtn.title = "Tidal's clock is driving — controls resume when Tidal stops";
+    } else {
+      playBtn.title = stopBtn.title = '';
+      setPlayBtnState(playback.playing);
+      renderCurrent();
+    }
   }
-  if (!patInput) {
-    statusEl.textContent = 'Please enter a pattern'; statusEl.className = 'status err'; return;
+
+  if (live) {
+    const ci = Math.floor(cf);
+    if (ci !== playback.cycleIndex && ci >= 0) {
+      playback.cycleIndex = ci;
+      flashPulse();
+      // Keep the same page of measures on screen — notes are highlighted
+      // in place as they play — and only pull in a fresh page once the
+      // last displayed measure has been reached.
+      if (ci >= playback.windowStart + numCycles) {
+        playback.windowStart = ci;
+        renderCurrent();
+      }
+    }
   }
+
+  const windowPhase = Math.min(1, Math.max(0, (cf - playback.cycleIndex) / numCycles));
+  const cyclePhase = cf - Math.floor(cf);
+  const running = live || playback.playing;
+
+  if (running) resolveRests(cf);
+
+  const pct = (running ? cyclePhase * 100 : 0).toFixed(1);
+  document.getElementById('cyclePulse').style.background =
+    `conic-gradient(var(--accent) ${pct}%, var(--pulse-rest) ${pct}%)`;
+  document.getElementById('cyclePulseNum').textContent = Math.floor(cf);
+
+
+  document.querySelectorAll('.graphic-playhead').forEach(el => {
+    el.style.left = `${(windowPhase * 100).toFixed(2)}%`;
+    el.style.display = running ? '' : 'none';
+  });
+
+  document.getElementById('clockSource').value =
+    live ? `Tidal · ${remoteClock.cps.toFixed(3)} cps` : 'internal';
+
+  requestAnimationFrame(masterLoop);
+}
+
+function renderToScoreArea(mei) {
+  const svg = vrvToolkit.renderData(mei, {
+    pageWidth: 2400, pageHeight: 800,
+    pageMarginTop: 80, pageMarginBottom: 80,
+    pageMarginLeft: 80, pageMarginRight: 80,
+    scale: 40, adjustPageWidth: 1, adjustPageHeight: 1,
+  });
+  const scoreArea = document.getElementById('scoreArea');
+  scoreArea.innerHTML = svg;
+  const svgEl = scoreArea.querySelector('svg');
+  if (svgEl) {
+    svgEl.style.filter = '';
+    svgEl.style.maxWidth = '100%';
+    svgEl.style.height = 'auto';
+  }
+}
+
+// ─── 6. Playback clock ────────────────────────────────────────────────────────
+// windowStart: the cycle the currently-displayed page of measures begins
+// at. Stays fixed while cycleIndex advances within the page — only jumps
+// (triggering a fresh render) once playback reaches the end of the page.
+const playback = { playing: false, cycleIndex: 0, windowStart: 0, timer: null, currentCycleStart: 0, rafId: null };
+
+function getCps()     { return Math.max(0.001, parseFloat(document.getElementById('cpsInput').value) || 0.5625); }
+function getCycleMs() { return 1000 / getCps(); }
+
+// Tidal's setbpm assumes 4 beats per cycle: cps = bpm / 60 / 4.
+const BEATS_PER_CYCLE = 4;
+
+function updateCpsDisplay() {
+  document.getElementById('cycleLength').value = `${(getCycleMs() / 1000).toFixed(3)} s`;
+  const bpmEl = document.getElementById('bpmInput');
+  if (document.activeElement !== bpmEl) bpmEl.value = (getCps() * 60 * BEATS_PER_CYCLE).toFixed(1);
+}
+
+// Keeps the cycle number input and score title in sync with playback.
+function updateCycleUI(labels) {
+  document.getElementById('cycleIndex').value = playback.cycleIndex;
+  const title = document.getElementById('scoreTitle');
+  const who = labels && labels.length ? labels : 'scratch';
+  title.textContent = `${who} · cycle ${playback.cycleIndex}`;
+}
+
+function setPlayBtnState(playing) {
+  document.getElementById('playBtn').disabled = playing;
+  document.getElementById('stopBtn').disabled = !playing;
+}
+
+// Renders whichever source is active: flagged live lines take priority,
+// otherwise the scratch pattern re-renders (so Play works for both).
+function renderCurrent() {
+  // Played-staff mode always goes through renderLivePattern — its source is
+  // the OSC event store, not the flagged lines or the scratch box.
+  if (document.getElementById('staffSourceOpt').value === 'played') {
+    renderLivePattern();
+    scheduleGraphicRender();
+    return;
+  }
+  const flagged = getFlaggedLines();
+  if (flagged.length > 0) renderLivePattern();
+  else if (document.getElementById('patInput').value.trim()) renderPattern();
+  scheduleGraphicRender();
+}
+
+function playStart() {
+  if (playback.playing) return;
+  playback.playing = true;
+  playback.currentCycleStart = Date.now();
+  playback.timer = setInterval(() => {
+    if (clockIsLive()) return; // Tidal's own clock drives cycles while live
+    playback.cycleIndex++;
+    playback.currentCycleStart = Date.now();
+    flashPulse();
+    // Same page-until-the-last-measure behavior as the live clock path.
+    const numCycles = parseInt(document.getElementById('cyclesOpt').value);
+    if (playback.cycleIndex >= playback.windowStart + numCycles) {
+      playback.windowStart = playback.cycleIndex;
+      renderCurrent();
+    }
+  }, getCycleMs());
+  setPlayBtnState(true);
+}
+
+function playStop() {
+  if (!playback.playing) return;
+  clearInterval(playback.timer);
+  playback.playing = false;
+  setPlayBtnState(false);
+}
+
+function playSync() {
+  playback.cycleIndex = 0;
+  playback.windowStart = 0;
+  const was = playback.playing;
+  if (was) { playStop(); playStart(); }
+  else renderCurrent();
+}
+
+// Manual step (< / > buttons): jumps straight to a new page starting at
+// the target cycle, unlike the automatic live/Play advance.
+function stepCycle(delta) {
+  playback.cycleIndex = Math.max(0, playback.cycleIndex + delta);
+  playback.windowStart = playback.cycleIndex;
+  renderCurrent();
+}
+
+// ─── 7. Scratch playground renderer ──────────────────────────────────────────
+function renderPattern() {
+  const patInput   = document.getElementById('patInput').value.trim();
+  const cycles     = parseInt(document.getElementById('cyclesOpt').value);
+  const clef       = document.getElementById('clefOpt').value;
+  const mode       = document.getElementById('modeOpt').value;
+  const pitchInput = document.getElementById('pitchInputOpt').value;
+  const statusEl   = document.getElementById('status');
+
+  if (!vrvToolkit) { statusEl.textContent = 'Verovio not yet loaded…'; statusEl.className = 'render-status'; return; }
+  if (!patInput)   { statusEl.textContent = 'Please enter a pattern'; statusEl.className = 'render-status err'; return; }
 
   try {
-    // Parse
-    const events = evalPattern(patInput, cycles);
-
-    // Render events grid
+    const events = evalPattern(patInput, cycles, playback.windowStart);
     const grid = document.getElementById('eventsGrid');
     grid.innerHTML = '';
     events.forEach(ev => {
       const chip = document.createElement('div');
       chip.className = 'event-chip';
-      const dur = new Fraction(ev.end.n * ev.begin.d - ev.begin.n * ev.end.d,
-                               ev.begin.d * ev.end.d);
-      chip.innerHTML = `<span class="pitch">${ev.value}</span><br>` +
-        `<span class="dur">${ev.begin.toString()} → ${ev.end.toString()}</span>`;
+      chip.innerHTML = `<span class="pitch">${ev.value}</span><br><span class="dur">${ev.begin} → ${ev.end}</span>`;
       grid.appendChild(chip);
     });
     document.getElementById('eventDetails').style.display = '';
     document.getElementById('meiDetails').style.display = '';
 
-    // Convert to MEI
-    const mei = eventsToMEI(events, { meter, clef });
+    const { mei, stats } = patternToMEI(patInput, cycles, { clef, mode, pitchInput, startCycle: playback.windowStart });
     document.getElementById('meiPre').textContent = mei;
+    renderToScoreArea(mei);
+    renderTimeline([{ label: null, src: patInput }], cycles, playback.windowStart);
+    scheduleGraphicRender();
+    updateCycleUI(null);
+    document.getElementById('patternLabel').textContent = patInput;
 
-    // Render with Verovio — pass options directly into renderData
-    const svg = vrvToolkit.renderData(mei, {
-      pageWidth: 2400,
-      pageHeight: 800,
-      pageMarginTop: 80,
-      pageMarginBottom: 80,
-      pageMarginLeft: 80,
-      pageMarginRight: 80,
-      scale: 40,
-      adjustPageWidth: 1,
-      adjustPageHeight: 1,
-    });
-    const scoreArea = document.getElementById('scoreArea');
-    scoreArea.innerHTML = svg;
-
-    // No invert needed on white background
-    const svgEl = scoreArea.querySelector('svg');
-    if (svgEl) {
-      svgEl.style.filter = '';
-      svgEl.style.maxWidth = '100%';
-      svgEl.style.height = 'auto';
+    if (stats.rendered === 0) {
+      statusEl.textContent = 'No pitch data — try Rhythm mode'; statusEl.className = 'render-status err';
+    } else if (stats.rendered < stats.total) {
+      statusEl.textContent = `✓ ${stats.rendered}/${stats.total} rendered · ${stats.total - stats.rendered} skipped${approximatedSuffix(stats)}`; statusEl.className = 'render-status ok';
+    } else {
+      statusEl.textContent = `✓ ${events.length} events · ${stats.rendered} rendered${approximatedSuffix(stats)}`; statusEl.className = 'render-status ok';
     }
-
-    statusEl.textContent = `✓ ${events.length} events · ${Math.ceil(events.length / 1)} notes rendered`;
-    statusEl.className = 'status ok';
-
   } catch (e) {
-    statusEl.textContent = 'Error: ' + e.message;
-    statusEl.className = 'status err';
-    console.error(e);
+    statusEl.textContent = 'Error: ' + e.message; statusEl.className = 'render-status err'; console.error(e);
   }
 }
 
-// Wire up UI
+// ─── 8. Live lines ────────────────────────────────────────────────────────────
+function getFlaggedLines() {
+  return [...document.querySelectorAll('.live-line-row')]
+    .filter(row => row.querySelector('.live-line-checkbox').checked)
+    .map(row => ({
+      label: row.querySelector('.live-line-label').textContent.trim(),
+      src: row.querySelector('.live-line-input').value.trim(),
+      kind: row.dataset.kind || '',
+      pitchInput: row.dataset.pitchInput || '',
+      // per-line chain (from the bridge) behind the global `all $` chain
+      chain: [...allChain, ...JSON.parse(row.dataset.chain || '[]')]
+    }))
+    .filter(p => p.src.length > 0);
+}
+
+function inferLiveRenderOptions(patterns, selectedMode, selectedPitchInput) {
+  const hasPitchLine = patterns.some(p => p.kind === 'note' || p.kind === 'n');
+  const hasRhythmLine = patterns.some(p => p.kind === 'sound' || p.kind === 's');
+  const mode = hasPitchLine && !hasRhythmLine ? 'pitch'
+    : hasRhythmLine && !hasPitchLine ? 'rhythm'
+    : selectedMode;
+  const pitchInput = mode === 'pitch' && patterns.some(p => p.pitchInput === 'tidal-note')
+    ? 'tidal-note'
+    : mode === 'pitch' && patterns.some(p => p.pitchInput === 'midi')
+      ? 'midi'
+    : selectedPitchInput;
+  return { mode, pitchInput };
+}
+
+function renderLivePattern() {
+  if (!vrvToolkit) return;
+  const cycles     = parseInt(document.getElementById('cyclesOpt').value);
+  const clef       = document.getElementById('clefOpt').value;
+  let mode         = document.getElementById('modeOpt').value;
+  let pitchInput   = document.getElementById('pitchInputOpt').value;
+  const statusEl   = document.getElementById('status');
+  let patterns     = getFlaggedLines();
+
+  // Played (live) staff: notate the real OSC events of the displayed
+  // cycles, one staff per orbit seen — everything Tidal actually plays
+  // (chunk, sometimes, chop...) becomes notation, grid-quantized.
+  if (document.getElementById('staffSourceOpt').value === 'played') {
+    const orbits = new Set();
+    for (let ci = playback.windowStart; ci < playback.windowStart + cycles; ci++)
+      for (const ev of (liveEvents.byCycle.get(ci) || [])) orbits.add(ev.orbit);
+    if (orbits.size === 0) {
+      statusEl.textContent = 'Played staff: waiting for Tidal events…';
+      statusEl.className = 'render-status';
+      renderTimeline(getFlaggedLines(), cycles, playback.windowStart);
+      scheduleGraphicRender();
+      return;
+    }
+    patterns = [...orbits].sort((a, b) => a - b).map(orbit => ({
+      label: `d${orbit + 1}`,
+      layersByCycle: c => [eventsToElements(
+        (liveEvents.byCycle.get(c) || []).filter(e => e.orbit === orbit))]
+    }));
+  }
+
+  if (patterns.length === 0) {
+    statusEl.textContent = 'No lines flagged — check a line to send it to the score';
+    statusEl.className = 'render-status';
+    document.getElementById('scoreArea').innerHTML = '<div class="placeholder"><span class="big">𝄞</span>Flag a line to send it to the score</div>';
+    document.getElementById('eventDetails').style.display = 'none';
+    document.getElementById('meiDetails').style.display = 'none';
+    renderTimeline([], cycles, playback.windowStart);
+    return;
+  }
+
+  try {
+    const inferred = inferLiveRenderOptions(patterns, mode, pitchInput);
+    mode = inferred.mode;
+    pitchInput = inferred.pitchInput;
+    const { mei, stats } = patternsToMEI(patterns, cycles, { clef, mode, pitchInput, startCycle: playback.windowStart });
+    document.getElementById('meiPre').textContent = mei;
+    document.getElementById('meiDetails').style.display = '';
+    document.getElementById('eventDetails').style.display = 'none';
+    renderToScoreArea(mei);
+    renderTimeline(patterns, cycles, playback.windowStart);
+    scheduleGraphicRender();
+    sweepLiveNotes();
+
+    const labels = patterns.map(p => p.label).join(', ');
+    updateCycleUI(labels);
+    document.getElementById('patternLabel').textContent = patterns[0] && patterns[0].layersByCycle ? 'played events (grid-quantized)' : patterns.map(p => p.src).join('   ·   ');
+
+    if (stats.rendered === 0) {
+      statusEl.textContent = `No pitch data in (${labels}) — try Rhythm mode`; statusEl.className = 'render-status err';
+    } else if (stats.rendered < stats.total) {
+      statusEl.textContent = `✓ live: ${labels} · ${stats.rendered}/${stats.total} (${stats.total - stats.rendered} skipped)${approximatedSuffix(stats)}`; statusEl.className = 'render-status ok';
+    } else {
+      statusEl.textContent = `✓ live: ${labels} · ${stats.rendered} events${approximatedSuffix(stats)}`; statusEl.className = 'render-status ok';
+    }
+  } catch (e) {
+    statusEl.textContent = 'Error: ' + e.message; statusEl.className = 'render-status err'; console.error(e);
+  }
+}
+
+let liveDebounceTimer = null;
+function scheduleLiveRender() {
+  clearTimeout(liveDebounceTimer);
+  liveDebounceTimer = setTimeout(() => { renderLivePattern(); scheduleGraphicRender(); }, 500);
+}
+
+// ─── 9. Timeline ribbon ───────────────────────────────────────────────────────
+const TIMELINE_COLORS = ['#146c94','#8a3ffc','#d65076','#0f7a55','#b45f06','#2f6fdd'];
+
+function renderTimeline(patterns, numCycles, startCycle) {
+  const container = document.getElementById('timelineArea');
+  container.innerHTML = '';
+  if (!patterns.length) {
+    container.innerHTML = '<span class="hint">Nothing rendered yet.</span>';
+    return;
+  }
+
+  patterns.forEach((p, idx) => {
+    const row   = document.createElement('div'); row.className = 'timeline-row';
+    const lbl   = document.createElement('div'); lbl.className = 'timeline-label'; lbl.textContent = p.label || '·';
+    const track = document.createElement('div'); track.className = 'timeline-track';
+    row.appendChild(lbl); row.appendChild(track);
+    container.appendChild(row);
+
+    const color = TIMELINE_COLORS[idx % TIMELINE_COLORS.length];
+
+    for (let ci = startCycle; ci < startCycle + numCycles; ci++) {
+      const offset = ci - startCycle;
+      for (const layer of patternLayersForCycle(p, ci)) {
+        for (const ev of elementsToEvents(layer, new Fraction(0), new Fraction(1), ci)) {
+          if (ev.value === '~' || ev.value === 'r') continue;
+          const x = (offset + ev.begin.toFloat()) / numCycles;
+          const w = (ev.end.toFloat() - ev.begin.toFloat()) / numCycles;
+          const block = document.createElement('div');
+          block.className = 'timeline-block';
+          block.style.left       = `${(x * 100).toFixed(2)}%`;
+          block.style.width      = `${(w * 100).toFixed(2)}%`;
+          block.style.background = color;
+          block.title = `${ev.value}  ${ev.begin}→${ev.end}`;
+          if (w * 100 > 3) block.textContent = ev.value;
+          track.appendChild(block);
+        }
+      }
+    }
+  });
+}
+
+// ─── 9b. Graphic score ────────────────────────────────────────────────────────
+// Two data sources, used in priority order:
+//  1. Real Tidal OSC events (via the bridge) — these reflect everything Tidal
+//     actually played, INCLUDING jux, cut, every, randomness, # chains…
+//     because Tidal itself resolved them before sending. This is the view
+//     that answers "all functions must work".
+//  2. Parsed text of flagged lines (fallback when no live session).
+function hashString(s) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+function colorFor(v) { return TIMELINE_COLORS[hashString(String(v)) % TIMELINE_COLORS.length]; }
+
+// Tidal octave naming: middle C (MIDI 60) is "C5" in Tidal, one octave up
+// from scientific pitch notation. All labels shown to the user follow the
+// TIDAL convention so what you type is what you read back.
+function midiToName(m) {
+  const names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+  const r = Math.round(m);
+  return `${names[((r % 12) + 12) % 12]}${Math.floor(r / 12)}`;
+}
+
+// Tidal events carry `s` (sample/synth name) and/or `note`/`n` (relative to
+// c5=0 in Tidal convention → +60 for MIDI). Priority: `note` is only set by
+// melodic patterns so it wins; bare `n` can also mean a sample index
+// (bd:3), so it ranks below `s`.
+function tidalEventValue(ev) {
+  const chordLabel =
+    ev.params && (ev.params.chordName ?? ev.params.chord ?? ev.params.quality ?? ev.params.voicing);
+  if (chordLabel !== undefined && chordLabel !== null && chordLabel !== '') {
+    const rootLabel =
+      ev.params && (ev.params.root ?? ev.params.tonic ?? ev.params.noteRoot ?? ev.params.chordRoot);
+    return rootLabel !== undefined && rootLabel !== null && rootLabel !== ''
+      ? `${rootLabel}'${chordLabel}`
+      : String(chordLabel);
+  }
+  if (ev.note !== undefined && ev.note !== null && ev.note !== '') {
+    const octave = ev.params && ev.params.octave !== undefined ? Number(ev.params.octave) : null;
+    const midi = Number(ev.note) + (Number.isFinite(octave) ? octave * 12 : 60);
+    return midiToName(midi);
+  }
+  if (ev.s !== undefined && ev.s !== null && ev.s !== '') return String(ev.s);
+  if (ev.n !== undefined && ev.n !== null && ev.n !== '') {
+    const octave = ev.params && ev.params.octave !== undefined ? Number(ev.params.octave) : null;
+    const midi = Number(ev.n) + (Number.isFinite(octave) ? octave * 12 : 60);
+    return midiToName(midi);
+  }
+  return '?';
+}
+
+// Verovio translates MEI @color into an SVG fill on the note group — this
+// overrides that fill directly, without a re-render, so it can track
+// playback in real time. Stems/ties render via `stroke: currentColor` (not
+// fill), so both @color and @fill must be set — same pair Verovio itself
+// writes on the note group when the MEI carries a static @color.
+function paintNote(id, color) {
+  const g = document.querySelector(`#scoreArea svg [id="${id}"]`);
+  if (g) {
+    g.setAttribute('fill', color); g.style.fill = color;
+    g.setAttribute('color', color); g.style.color = color;
+  }
+  else console.warn('[note-highlight] no SVG element found for id', id);
+}
+
+// A real event arrived at this exact moment/orbit → flash its staff note(s)
+// so a performer can follow the highlight instead of guessing where they
+// are in the score. Settles back to black after the note's own duration —
+// which for a degraded (?) note also doubles as "this one actually played".
+function highlightNote(ln) {
+  for (const id of ln.ids) paintNote(id, NOTE_HIGHLIGHT_COLOR);
+  const ms = Math.max(60, ln.dur * getCycleMs());
+  setTimeout(() => { for (const id of ln.ids) paintNote(id, '#000000'); }, ms);
+}
+
+function resolveLiveNotes(orbit, cycleFloat) {
+  for (const ln of liveNotes) {
+    if (ln.done || ln.rest || ln.orbit !== orbit) continue;
+    if (Math.abs(cycleFloat - ln.begin) < 0.02) {
+      ln.done = true;
+      highlightNote(ln);
+    }
+  }
+}
+
+// Rests never get a real Tidal event — silence produces no OSC message —
+// so they're resolved by the clock reaching their position instead of by
+// a matching event. Called every animation frame while playback runs.
+function resolveRests(cf) {
+  for (const ln of liveNotes) {
+    if (ln.done || !ln.rest) continue;
+    if (cf >= ln.begin) {
+      ln.done = true;
+      highlightNote(ln);
+    }
+  }
+}
+
+// After a fresh render, re-check events that already arrived for the
+// displayed cycles (an event can beat the cycle-boundary re-render by a
+// few milliseconds and would otherwise be missed).
+function sweepLiveNotes() {
+  if (!liveNotes.length) return;
+  for (const [ci, evs] of liveEvents.byCycle) {
+    for (const ev of evs) resolveLiveNotes(ev.orbit, ci + ev.begin);
+  }
+}
+
+function recordTidalEvent(ev) {
+  const cycleFloat = Number(ev.cycle);
+  const delta = Number(ev.delta);
+  const cps = Number(ev.cps);
+  if (!Number.isFinite(cycleFloat) || !Number.isFinite(delta)) return;
+  const ci = Math.floor(cycleFloat);
+
+  // Tidal's `delta` is the event duration in seconds; convert to cycles
+  // via cps. (If cps is missing, treat delta as already being in cycles.)
+  const durCycles = Number.isFinite(cps) && cps > 0 ? delta * cps : delta;
+
+  const orbitNum = Number.isFinite(Number(ev.orbit)) ? Number(ev.orbit) : 0;
+  if (!liveEvents.byCycle.has(ci)) liveEvents.byCycle.set(ci, []);
+  liveEvents.byCycle.get(ci).push({
+    orbit: orbitNum,
+    value: tidalEventValue(ev),
+    begin: cycleFloat - ci,
+    dur: Math.max(durCycles, 0.005)
+  });
+  resolveLiveNotes(orbitNum, cycleFloat);
+  if (document.getElementById('staffSourceOpt').value === 'played') schedulePlayedStaff();
+
+  for (const key of liveEvents.byCycle.keys())
+    if (key < ci - 32) liveEvents.byCycle.delete(key);
+
+  liveEvents.lastAt = performance.now();
+  document.getElementById('oscDot').className = 'status-dot ok';
+  document.getElementById('oscStatus').textContent = 'Tidal events live';
+  scheduleGraphicRender();
+}
+
+function applyRemoteClock(msg) {
+  const cps = Number(msg.cps), cycle = Number(msg.cycle);
+  if (!Number.isFinite(cps) || !Number.isFinite(cycle) || cps <= 0) return;
+  remoteClock.cps = cps;
+  remoteClock.cycle = cycle;
+  remoteClock.at = performance.now();
+  const el = document.getElementById('cpsInput');
+  if (Math.abs((parseFloat(el.value) || 0) - cps) > 1e-4) {
+    el.value = cps.toFixed(4);
+    updateCpsDisplay();
+  }
+}
+
+// Coalesce to one render per animation frame — a block must appear as close
+// to its sound as possible, and rebuilding a few dozen divs is frame-cheap.
+let graphicQueued = false;
+function scheduleGraphicRender() {
+  if (graphicQueued) return;
+  graphicQueued = true;
+  requestAnimationFrame(() => { graphicQueued = false; renderGraphic(); });
+}
+
+function renderGraphic() {
+  const panel = document.getElementById('graphicPanel');
+  if (panel.style.display === 'none') return;
+  const area = document.getElementById('graphicArea');
+  const numCycles = parseInt(document.getElementById('cyclesOpt').value);
+  const start = playback.cycleIndex;
+
+  // lanes: label -> [{value, x (0..1 across window), w}]
+  const lanes = new Map();
+  const live = clockIsLive();
+
+  if (live) {
+    // Live session: draw ONLY what Tidal actually played. No typed-pattern
+    // fallback here — otherwise every cycle boundary would flash the full
+    // pattern and then "lose" the notes that didn't win their coin flip.
+    // Blocks accumulate through the cycle as their sounds happen.
+    // Pre-create lanes for flagged lines and recently-seen orbits so empty
+    // lanes exist from cycle start instead of popping in mid-cycle.
+    for (const p of getFlaggedLines()) if (!lanes.has(p.label)) lanes.set(p.label, []);
+    for (let ci = start - 4; ci < start + numCycles; ci++) {
+      for (const ev of (liveEvents.byCycle.get(ci) || [])) {
+        const label = `d${ev.orbit + 1}`;
+        if (!lanes.has(label)) lanes.set(label, []);
+      }
+    }
+    for (let ci = start; ci < start + numCycles; ci++) {
+      for (const ev of (liveEvents.byCycle.get(ci) || [])) {
+        const label = `d${ev.orbit + 1}`;
+        if (!lanes.has(label)) lanes.set(label, []);
+        lanes.get(label).push({
+          value: ev.value,
+          x: (ci - start + ev.begin) / numCycles,
+          w: ev.dur / numCycles
+        });
+      }
+    }
+  } else {
+    // No live Tidal events: fall back to flagged lines, or the scratch
+    // pattern when nothing is flagged (so presets work standalone too).
+    let sources = getFlaggedLines();
+    if (!sources.length) {
+      const scratch = document.getElementById('patInput').value.trim();
+      if (scratch) sources = [{ label: '·', src: scratch }];
+    }
+    for (const p of sources) {
+      if (!lanes.has(p.label)) lanes.set(p.label, []);
+      for (let ci = start; ci < start + numCycles; ci++) {
+        let cycleLayers;
+        try { cycleLayers = patternLayersForCycle(p, ci); }
+        catch { continue; }
+        for (const layer of cycleLayers) {
+          for (const ev of elementsToEvents(layer, new Fraction(0), new Fraction(1), ci)) {
+            if (ev.value === '~' || ev.value === 'r') continue;
+            lanes.get(p.label).push({
+              value: ev.value,
+              x: (ci - start + ev.begin.toFloat()) / numCycles,
+              w: (ev.end.toFloat() - ev.begin.toFloat()) / numCycles
+            });
+          }
+        }
+      }
+    }
+  }
+
+  document.getElementById('graphicSourceLabel').textContent = live
+    ? 'live from Tidal — shows exactly what played (jux, every, cut included)'
+    : 'from typed patterns';
+
+  area.innerHTML = '';
+  if (!lanes.size) {
+    area.innerHTML = live
+      ? '<span class="hint">Waiting for Tidal events…</span>'
+      : '<span class="hint">No events — flag a line or play Tidal.</span>';
+    return;
+  }
+
+  const sortedLabels = [...lanes.keys()].sort((a, b) =>
+    parseInt(a.slice(1)) - parseInt(b.slice(1)) || a.localeCompare(b));
+
+  for (const label of sortedLabels) {
+    const row   = document.createElement('div'); row.className = 'graphic-row';
+    const lbl   = document.createElement('div'); lbl.className = 'graphic-label'; lbl.textContent = label;
+    const track = document.createElement('div'); track.className = 'graphic-track';
+    track.style.backgroundSize = `${(100 / (4 * numCycles)).toFixed(3)}% 100%`;
+    row.appendChild(lbl); row.appendChild(track);
+    area.appendChild(row);
+
+    for (const e of lanes.get(label)) {
+      const b = document.createElement('div');
+      b.className = 'graphic-block';
+      b.style.left       = `${(e.x * 100).toFixed(2)}%`;
+      b.style.width      = `${Math.max(0.4, e.w * 100).toFixed(2)}%`;
+      b.style.background = colorFor(e.value);
+      b.title = e.value;
+      if (e.w * 100 > 3) b.textContent = e.value;
+      track.appendChild(b);
+    }
+
+    const ph = document.createElement('div');
+    ph.className = 'graphic-playhead';
+    track.appendChild(ph);
+  }
+}
+
+function applyViewOption() {
+  const v = document.getElementById('viewOpt').value;
+  document.getElementById('staffPanel').style.display   = v === 'graphic' ? 'none' : '';
+  document.getElementById('graphicPanel').style.display = v === 'staff'   ? 'none' : '';
+  if (v !== 'staff') renderGraphic();
+}
+
+// ─── 10. Live lines DOM generation ───────────────────────────────────────────
+const LIVE_LINE_COUNT = 16;
+const liveLinesEl = document.getElementById('liveLines');
+const SEED_PATTERNS = { d1: 'bd sn hh hh', d2: 'c5 e5 g5' };
+for (let i = 1; i <= LIVE_LINE_COUNT; i++) {
+  const line = `d${i}`;
+  const row = document.createElement('div');
+  row.className = 'live-line-row';
+  row.innerHTML = `
+    <input type="checkbox" class="live-line-checkbox" id="flag-${line}">
+    <label class="live-line-label" for="flag-${line}">${line}</label>
+    <span class="live-line-main">
+      <input type="text" class="live-line-input" id="liveInput-${line}"
+        value="${SEED_PATTERNS[line] || ''}" placeholder="mini-notation…">
+      <span class="chain-badge"></span>
+    </span>
+  `;
+  liveLinesEl.appendChild(row);
+  row.querySelector('.live-line-input').addEventListener('input', scheduleLiveRender);
+  row.querySelector('.live-line-checkbox').addEventListener('change', scheduleLiveRender);
+}
+
+// ─── 11. Bridge WebSocket client ─────────────────────────────────────────────
+let bridgeSocket = null;
+let bridgeAutoReconnect = false;
+
+// Captures: dN, the function-chain text between the first `$`, the pattern
+// function kind, and the quoted mini-notation.
+const TIDAL_LINE_RE = /\b(d\d+)\b\s*\$\s*(.*?)\b(sound|s|note|n)\s+"([^"]+)"/g;
+const TIDAL_SCALE_RE = /\b(d\d+)\b\s*\$\s*(.*?)\b(note|n)\s+\((scale|toScale)\s+"?([A-Za-z0-9#_-]+)"?\s+"([^"]+)"\)/g;
+const TIDAL_CHOOSE_RE = /\b(d\d+)\b\s*\$\s*(.*?)\b(sound|s|note|n)\s+\((choose|cycleChoose|wchoose)\s+\[([^\]]+)\]\)/g;
+const ALL_LINE_RE = /^\s*all\s*\$\s*(.+)$/m;
+
+// Chain from an `all $ …` line in the source — applies to every line.
+let allChain = [];
+
+function setBridgeDot(state) {
+  document.getElementById('bridgeDot').className = 'live-dot' + (state ? ` ${state}` : '');
+}
+
+function markBridgeUpdate() {
+  document.getElementById('bridgeLastUpdate').textContent = new Date().toLocaleTimeString();
+}
+
+function stripTidalComments(source) {
+  return source.split(/\r?\n/).map(line => {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('--')) return '';
+    return line.split('--')[0];
+  }).join('\n');
+}
+
+function livePatternLooksMidi(pattern) {
+  let tokens;
+  try { tokens = tokenise(pattern); }
+  catch { return false; }
+  let sawValue = false;
+  for (const tok of tokens) {
+    if (/^[\[\]<>}{,|.!_]$/.test(tok) || /^%/.test(tok) || /^([*!@/])/.test(tok)) continue;
+    const euc = tok.match(/^(.+?)\(/);
+    const raw = euc ? euc[1] : tok;
+    const { rest } = parseDegrade(raw);
+    const { base } = parseMod(rest);
+    if (base === '~' || base === 'r') continue;
+    sawValue = true;
+    if (!/^-?\d+(?:\.\d+)?$/.test(base)) return false;
+  }
+  return sawValue;
+}
+
+function numericPatternValues(pattern) {
+  let tokens;
+  try { tokens = tokenise(pattern); }
+  catch { return []; }
+  const values = [];
+  for (const tok of tokens) {
+    if (/^[\[\]<>}{,|.!_]$/.test(tok) || /^%/.test(tok) || /^([*!@/])/.test(tok)) continue;
+    const euc = tok.match(/^(.+?)\(/);
+    const raw = euc ? euc[1] : tok;
+    const { rest } = parseDegrade(raw);
+    const { base } = parseMod(rest);
+    if (base === '~' || base === 'r') continue;
+    if (/^-?\d+(?:\.\d+)?$/.test(base)) values.push(Number(base));
+  }
+  return values;
+}
+
+function pitchInputForLiveNumeric(kind, pattern) {
+  if (kind === 'note') return 'tidal-note';
+  if (kind !== 'n') return 'name';
+  const values = numericPatternValues(pattern);
+  if (!values.length) return 'name';
+  // In Tidal practice, small `n` values behave like note offsets from c5;
+  // values in the MIDI register keep the explicit MIDI-number workflow.
+  return values.some(v => Math.abs(v) >= 24) ? 'midi' : 'tidal-note';
+}
+
+function cycleValues(raw) {
+  if (!raw) return [];
+  const s = String(raw).trim().replace(/^["']|["']$/g, '');
+  if (/^<.*>$/.test(s)) return s.slice(1, -1).trim().split(/\s+/).filter(Boolean);
+  return [s];
+}
+
+function serializePitchElement(el, addSemis, octaveValue) {
+  if (el.type === 'leaf') {
+    if (el.value === '~' || el.value === 'r') return el.value;
+    const baseMode = /^-?\d+(?:\.\d+)?$/.test(el.value) ? 'tidal-note' : 'name';
+    const info = parseNote(el.value, baseMode);
+    let midi = pitchInfoToMidiNumber(info);
+    if (midi === null) return el.value;
+    const octave = octaveValue !== null && octaveValue !== undefined && octaveValue !== ''
+      ? Number(octaveValue)
+      : null;
+    if (Number.isFinite(octave)) midi = ((midi % 12) + 12) % 12 + octave * 12;
+    midi += addSemis;
+    return pitchInfoToTidalName(midiNumberToPitchInfo(midi));
+  }
+  if (el.children) return `[${el.children.map(c => serializePitchElement(c, addSemis, octaveValue)).join(' ')}]`;
+  if (el.alternatives) return `<${el.alternatives.map(c => serializePitchElement(c, addSemis, octaveValue)).join(' ')}>`;
+  if (el.inner) return serializePitchElement(el.inner, addSemis, octaveValue);
+  return '~';
+}
+
+function transformPitchPattern(basePattern, addArgs = [], octaveArg = null) {
+  let layers;
+  try { layers = promotePoly(parseTokens(tokenise(basePattern), 0).layers); }
+  catch { return basePattern; }
+  const addCycles = addArgs.map(cycleValues).filter(v => v.length);
+  const octaveCycles = octaveArg ? cycleValues(octaveArg) : [];
+  const lengths = [...addCycles.map(v => v.length), octaveCycles.length || 1];
+  const cycleLen = lengths.reduce((a, b) => lcm(a, b || 1), 1);
+  const rendered = [];
+  for (let c = 0; c < cycleLen; c++) {
+    const addSemis = addCycles.reduce((sum, vals) => sum + (parseFloat(vals[c % vals.length]) || 0), 0);
+    const octaveValue = octaveCycles.length ? octaveCycles[c % octaveCycles.length] : null;
+    rendered.push(layers.map(layer =>
+      layer.map(el => serializePitchElement(el, addSemis, octaveValue)).join(' ')
+    ).join(', '));
+  }
+  if (rendered.length === 1) return rendered[0];
+  return `<${rendered.map(p => `[${p}]`).join(' ')}>`;
+}
+
+function sourceBlocks(source) {
+  const lines = source.split(/\r?\n/);
+  const blocks = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!/\bd\d+\b\s*\$/.test(lines[i])) continue;
+    const parts = [lines[i]];
+    let j = i + 1;
+    while (j < lines.length && /^\s*(?:\|\+|#)/.test(lines[j])) {
+      parts.push(lines[j]);
+      j++;
+    }
+    blocks.push(parts.join('\n'));
+  }
+  return blocks;
+}
+
+function parsePitchSourceBlock(block) {
+  if (!/(?:\|\+|#\s*octave)/.test(block)) return null;
+  const m = block.match(/\b(d\d+)\b\s*\$\s*([\s\S]*?)\b(note|n)\s+([\s\S]*)/);
+  if (!m) return null;
+  const [, line, chainText, kind, rest] = m;
+  const quoted = rest.match(/"([^"]+)"/);
+  if (!quoted) return null;
+  const addArgs = [...block.matchAll(/\|\+\s*(?:note\s+)?("[^"]+"|<[^>]+>|[-+]?\d+(?:\.\d+)?)/g)]
+    .map(x => x[1]);
+  const octaveM = block.match(/#\s*octave\s+("[^"]+"|<[^>]+>|[-+]?\d+(?:\.\d+)?)/);
+  if (!addArgs.length && !octaveM) return null;
+  return {
+    line,
+    chainText,
+    kind,
+    pattern: transformPitchPattern(quoted[1], addArgs, octaveM ? octaveM[1] : null)
+  };
+}
+
+function applyPatternToLine(line, pattern, { flag = false, chain = null, kind = '', sourceManaged = false, pitchInput = '' } = {}) {
+  const input    = document.getElementById(`liveInput-${line}`);
+  const checkbox = document.getElementById(`flag-${line}`);
+  if (!input || !checkbox) return;
+  input.value = pattern;
+  if (flag) checkbox.checked = true;
+
+  const row = input.closest('.live-line-row');
+  if (row) {
+    if (kind) row.dataset.kind = kind;
+    if (sourceManaged) row.dataset.sourceManaged = '1';
+    row.dataset.pitchInput = pitchInput || ((kind === 'note' || kind === 'n') && livePatternLooksMidi(pattern)
+      ? pitchInputForLiveNumeric(kind, pattern)
+      : 'name');
+  }
+  if (chain !== null && row) {
+    row.dataset.chain = JSON.stringify(chain);
+    const badge = row.querySelector('.chain-badge');
+    if (badge) {
+      badge.innerHTML = chain.map(t =>
+        `<span class="chain-tag${t.fn === '?' ? ' off' : ''}" title="${t.fn === '?' ? 'not translated on staff (graphic score shows it)' : 'translated'}">${t.raw}</span>`
+      ).join('');
+    }
+  }
+}
+
+function clearLiveLine(line) {
+  const input = document.getElementById(`liveInput-${line}`);
+  const checkbox = document.getElementById(`flag-${line}`);
+  if (!input || !checkbox) return;
+  const row = input.closest('.live-line-row');
+  input.value = '';
+  checkbox.checked = false;
+  if (row) {
+    row.dataset.chain = '[]';
+    row.dataset.kind = '';
+    row.dataset.pitchInput = '';
+    row.dataset.sourceManaged = '';
+    const badge = row.querySelector('.chain-badge');
+    if (badge) badge.innerHTML = '';
+  }
+}
+
+function clearInactiveSourceLines(activeLines) {
+  for (const row of document.querySelectorAll('.live-line-row')) {
+    if (row.dataset.sourceManaged !== '1') continue;
+    const line = row.querySelector('.live-line-label').textContent.trim();
+    if (!activeLines.has(line)) clearLiveLine(line);
+  }
+}
+
+function handleBridgeMessage(message) {
+  if (!message || !message.type) return;
+  const bridgeStatusEl = document.getElementById('bridgeStatus');
+
+  if (message.type === 'bridge-status') {
+    bridgeStatusEl.textContent = `Connected (${message.clients} client${message.clients === 1 ? '' : 's'})`;
+    return;
+  }
+
+  if (message.type === 'source-update' && typeof message.source === 'string') {
+    const activeSource = stripTidalComments(message.source);
+    // Matches both `setcps (135/60/4)` and bare `setcps 0.55`; `setbpm 120`
+    // is converted through Tidal's 4-beats-per-cycle convention.
+    const cpsM = activeSource.match(/setcps\s*\(([^)]+)\)/) ||
+                 activeSource.match(/setcps\s+([0-9.]+(?:\s*\/\s*[0-9.]+)*)/);
+    const bpmM = activeSource.match(/setbpm\s*\(([^)]+)\)/) ||
+                 activeSource.match(/setbpm\s+([0-9.]+(?:\s*\/\s*[0-9.]+)*)/);
+    let liveCps = null;
+    if (cpsM) {
+      try {
+        const v = Function('"use strict"; return (' + cpsM[1] + ')')();
+        if (Number.isFinite(v) && v > 0) liveCps = v;
+      } catch {}
+    }
+    if (liveCps === null && bpmM) {
+      try {
+        const v = Function('"use strict"; return (' + bpmM[1] + ')')();
+        if (Number.isFinite(v) && v > 0) liveCps = v / 60 / BEATS_PER_CYCLE;
+      } catch {}
+    }
+    if (liveCps !== null) {
+      document.getElementById('cpsInput').value = liveCps.toFixed(4);
+      updateCpsDisplay();
+      if (playback.playing) { playStop(); playStart(); }
+    }
+    markBridgeUpdate();
+
+    const allM = activeSource.match(ALL_LINE_RE);
+    allChain = allM ? parseChain(allM[1]) : [];
+
+    let match;
+    const activeLines = new Set();
+    const handledExprLines = new Set();
+    for (const block of sourceBlocks(activeSource)) {
+      const pitchBlock = parsePitchSourceBlock(block);
+      if (!pitchBlock) continue;
+      activeLines.add(pitchBlock.line);
+      handledExprLines.add(pitchBlock.line);
+      applyPatternToLine(pitchBlock.line, pitchBlock.pattern, {
+        flag: pitchBlock.line === message.selectedLine,
+        chain: parseChain(pitchBlock.chainText),
+        kind: pitchBlock.kind,
+        sourceManaged: true,
+        pitchInput: 'name'
+      });
+    }
+
+    TIDAL_SCALE_RE.lastIndex = 0;
+    while ((match = TIDAL_SCALE_RE.exec(activeSource))) {
+      const [, line, chainText, kind, , scaleName, degrees] = match;
+      activeLines.add(line);
+      handledExprLines.add(line);
+      applyPatternToLine(line, degrees, {
+        flag: line === message.selectedLine,
+        chain: [...parseChain(chainText), { fn: 'scale', scale: scaleName, root: 'c5', raw: `scale "${scaleName}"` }],
+        kind,
+        sourceManaged: true,
+        pitchInput: 'name'
+      });
+    }
+
+    TIDAL_CHOOSE_RE.lastIndex = 0;
+    while ((match = TIDAL_CHOOSE_RE.exec(activeSource))) {
+      const [, line, chainText, kind, fn, itemsText] = match;
+      const items = parseChoiceItems(`[${itemsText}]`);
+      activeLines.add(line);
+      handledExprLines.add(line);
+      applyPatternToLine(line, '~', {
+        flag: line === message.selectedLine,
+        chain: [...parseChain(chainText), { fn, items, raw: `${fn} [${itemsText}]` }],
+        kind,
+        sourceManaged: true,
+        pitchInput: (kind === 'note' || kind === 'n') && items.every(item => /^-?\d+(?:\.\d+)?$/.test(typeof item === 'string' ? item : item.value))
+          ? pitchInputForLiveNumeric(kind, items.map(item => typeof item === 'string' ? item : item.value).join(' '))
+          : 'name'
+      });
+    }
+
+    TIDAL_LINE_RE.lastIndex = 0;
+    while ((match = TIDAL_LINE_RE.exec(activeSource))) {
+      const [, line, chainText, kind, pattern] = match;
+      if (handledExprLines.has(line)) continue;
+      activeLines.add(line);
+      applyPatternToLine(line, pattern, {
+        flag: line === message.selectedLine,
+        chain: parseChain(chainText),
+        kind,
+        sourceManaged: true
+      });
+    }
+    clearInactiveSourceLines(activeLines);
+    scheduleLiveRender();
+    return;
+  }
+
+  if (message.type === 'pattern-update' && message.line && typeof message.pattern === 'string') {
+    applyPatternToLine(message.line, message.pattern, { flag: true, kind: message.kind || '', sourceManaged: false });
+    markBridgeUpdate();
+    scheduleLiveRender();
+    return;
+  }
+
+  // Real Tidal playback events + clock — used by the graphic score and the
+  // cycle pulse/playhead. Deliberately NOT used for staff notation (flat,
+  // float-based events can't drive tuplet detection — see README).
+  if (message.type === 'tidal-event') { recordTidalEvent(message); return; }
+  if (message.type === 'clock')       { applyRemoteClock(message);  return; }
+}
+
+function connectBridge() {
+  const statusEl = document.getElementById('bridgeStatus');
+  const btn = document.getElementById('bridgeConnectBtn');
+  const url = document.getElementById('bridgeUrlInput').value.trim() || 'ws://127.0.0.1:8766';
+
+  if (bridgeSocket && (bridgeSocket.readyState === WebSocket.OPEN || bridgeSocket.readyState === WebSocket.CONNECTING)) {
+    bridgeAutoReconnect = false;
+    bridgeSocket.close();
+    bridgeSocket = null;
+    btn.textContent = 'Connect bridge';
+    setBridgeDot('');
+    statusEl.textContent = 'Bridge idle';
+    return;
+  }
+
+  bridgeAutoReconnect = true;
+
+  let socket;
+  try { socket = new WebSocket(url); }
+  catch (e) {
+    statusEl.textContent = 'Invalid URL: ' + e.message;
+    setBridgeDot('error'); return;
+  }
+  bridgeSocket = socket;
+  btn.textContent = 'Disconnect';
+  setBridgeDot('connecting');
+  statusEl.textContent = 'Connecting…';
+
+  socket.addEventListener('open', () => {
+    setBridgeDot('connected');
+    statusEl.textContent = 'Bridge connected';
+  });
+
+  socket.addEventListener('close', () => {
+    if (bridgeSocket !== socket) return;
+    bridgeSocket = null;
+    btn.textContent = 'Connect bridge';
+    if (bridgeAutoReconnect) {
+      setBridgeDot('connecting');
+      statusEl.textContent = 'Reconnecting in 2s…';
+      setTimeout(() => { if (bridgeAutoReconnect) connectBridge(); }, 2000);
+    } else {
+      setBridgeDot('');
+      statusEl.textContent = 'Bridge idle';
+    }
+  });
+
+  socket.addEventListener('error', () => {
+    setBridgeDot('error');
+    statusEl.textContent = 'Connection error — bridge running?';
+  });
+
+  socket.addEventListener('message', event => {
+    try { handleBridgeMessage(JSON.parse(event.data)); }
+    catch (e) { console.error('Bad bridge message:', e); }
+  });
+}
+
+// ─── 12. Wire up UI ───────────────────────────────────────────────────────────
+document.getElementById('bridgeConnectBtn').addEventListener('click', connectBridge);
 document.getElementById('convertBtn').disabled = true;
 document.getElementById('convertBtn').addEventListener('click', renderPattern);
-document.getElementById('patInput').addEventListener('keydown', e => {
-  if (e.key === 'Enter') renderPattern();
+document.getElementById('patInput').addEventListener('keydown', e => { if (e.key === 'Enter') renderPattern(); });
+
+document.getElementById('playBtn').addEventListener('click', playStart);
+document.getElementById('stopBtn').addEventListener('click', playStop);
+document.getElementById('syncBtn').addEventListener('click', playSync);
+document.getElementById('prevCycle').addEventListener('click', () => stepCycle(-1));
+document.getElementById('nextCycle').addEventListener('click', () => stepCycle(1));
+document.getElementById('cycleIndex').addEventListener('change', () => {
+  const v = Math.max(0, parseInt(document.getElementById('cycleIndex').value) || 0);
+  playback.cycleIndex = v;
+  playback.windowStart = v;
+  renderCurrent();
+});
+document.getElementById('cpsInput').addEventListener('input', () => {
+  updateCpsDisplay();
+  if (playback.playing) { playStop(); playStart(); }
+});
+document.getElementById('bpmInput').addEventListener('input', () => {
+  const bpm = parseFloat(document.getElementById('bpmInput').value);
+  if (!Number.isFinite(bpm) || bpm <= 0) return;
+  document.getElementById('cpsInput').value = (bpm / 60 / BEATS_PER_CYCLE).toFixed(4);
+  updateCpsDisplay();
+  if (playback.playing) { playStop(); playStart(); }
 });
 
-document.querySelectorAll('.preset-btn').forEach(btn => {
+['cyclesOpt', 'modeOpt', 'pitchInputOpt', 'clefOpt'].forEach(id => {
+  document.getElementById(id).addEventListener('change', renderCurrent);
+});
+
+document.querySelectorAll('.preset-btn[data-p]').forEach(btn => {
   btn.addEventListener('click', () => {
     document.getElementById('patInput').value = btn.dataset.p;
+    if (btn.dataset.mode)   document.getElementById('modeOpt').value   = btn.dataset.mode;
+    if (btn.dataset.cycles) document.getElementById('cyclesOpt').value = btn.dataset.cycles;
     renderPattern();
   });
 });
 
+document.getElementById('viewOpt').addEventListener('change', applyViewOption);
+document.getElementById('staffSourceOpt').addEventListener('change', renderCurrent);
+
+// Played-staff re-render, trailing-coalesced: Verovio layout costs tens of
+// ms, so cap staff refreshes at ~5/s while events stream in.
+let playedStaffTimer = null;
+function schedulePlayedStaff() {
+  if (playedStaffTimer) return;
+  playedStaffTimer = setTimeout(() => { playedStaffTimer = null; renderLivePattern(); }, 180);
+}
+
+// Performer mode + theme toggles. Both are pure CSS class switches so they
+// can be hit mid-performance without interrupting rendering or the clock.
+document.getElementById('performerBtn').addEventListener('click', () => {
+  const on = document.body.classList.toggle('performer');
+  document.getElementById('performerBtn').textContent = on ? '🎭 Exit' : '🎭 Performer';
+});
+document.getElementById('themeBtn').addEventListener('click', () => {
+  const dark = document.body.classList.toggle('dark');
+  document.getElementById('themeBtn').textContent = dark ? '◐ Light' : '◐ Dark';
+});
+// Esc also leaves performer mode (a performer shouldn't hunt for a button)
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.body.classList.contains('performer'))
+    document.getElementById('performerBtn').click();
+});
+
 // Boot
+updateCpsDisplay();
+updateCycleUI(null);
+applyViewOption();
+requestAnimationFrame(masterLoop);
 initVerovio();
 </script>
 </body>
